@@ -364,6 +364,8 @@ class LocalFileProcessor:
             self._inspect_csv(text)
             reader = csv.DictReader(io.StringIO(text, newline=""))
             fields = list(reader.fieldnames or [])
+            if not key_column or key_column not in fields:
+                raise ApiError(422, "invalid_comparison_key", "Choose a key column present in both CSV files.")
             rows: dict[str, dict[str, str]] = {}
             for row_number, row in enumerate(reader, start=2):
                 key = (row.get(key_column or "") or "").strip()
@@ -376,7 +378,7 @@ class LocalFileProcessor:
 
         before_fields, before_rows = read_rows(before_upload)
         after_fields, after_rows = read_rows(after_upload)
-        if not key_column or key_column not in before_fields or key_column not in after_fields:
+        if key_column not in before_fields or key_column not in after_fields:
             raise ApiError(422, "invalid_comparison_key", "Choose a key column present in both CSV files.")
         columns = list(dict.fromkeys([*before_fields, *after_fields]))
         added = sorted(after_rows.keys() - before_rows.keys())
