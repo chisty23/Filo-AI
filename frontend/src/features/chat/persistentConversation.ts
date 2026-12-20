@@ -4,6 +4,7 @@ import type { ChatMessage } from "./types";
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? "").trim().replace(/\/+$/, "");
 const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "").trim();
 const CONVERSATION_KEY = "filo.supabase.conversation.v1";
+let conversationCreation: Promise<string> | null = null;
 
 interface StoredConversation { id: string; title: string; updated_at: string; }
 interface StoredMessage { id: string; role: "user" | "assistant"; content: string; metadata: Record<string, unknown>; created_at: string; }
@@ -49,26 +50,35 @@ function fromStored(row: StoredMessage): ChatMessage {
 }
 
 async function getOrCreateConversation(ownerId: string): Promise<string> {
-  const saved = localStorage.getItem(CONVERSATION_KEY);
-  if (saved) return saved;
-  const response = await request("conversations?select=id&order=updated_at.desc&limit=1");
-  if (!response.ok) throw new Error("Could not load Filo cloud history.");
-  const rows = await response.json() as Array<{ id: string }>;
-  if (rows[0]?.id) {
-    localStorage.setItem(CONVERSATION_KEY, rows[0].id);
-    return rows[0].id;
-  }
-  const created = await request("conversations", {
-    method: "POST",
-    headers: { Prefer: "return=representation" },
-    body: JSON.stringify({ title: "New chat", owner_id: ownerId }),
-  });
-  if (!created.ok) throw new Error("Could not create a Filo cloud conversation.");
-  const result = await created.json() as Array<{ id: string }>;
-  const id = result[0]?.id;
-  if (!id) throw new Error("Filo cloud history returned an invalid conversation.");
-  localStorage.setItem(CONVERSATION_KEY, id);
-  return id;
+  if (conversationCreation) return conversationCreation;
+  conversationCreation = (async () => {
+    const saved = localStorage.getItem(CONVERSATION_KEY);
+    if (saved) {
+      const existing = await request(`conversations?select=id&id=eq.${encodeURIComponent(saved)}&limit=1`);
+      if (existing.ok && (await existing.json() as Array<{ id: string }>).length) return saved;
+      localStorage.removeItem(CONVERSATION_KEY);
+    }
+    const response = await request("conversations?select=id&order=updated_at.desc&limit=1");
+    if (!response.ok) throw new Error("Could not load Filo cloud history.");
+    const rows = await response.json() as Array<{ id: string }>;
+    if (rows[0]?.id) {
+      localStorage.setItem(CONVERSATION_KEY, rows[0].id);
+      return rows[0].id;
+    }
+    const created = await request("conversations", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ title: "New chat", owner_id: ownerId }),
+    });
+    if (!created.ok) throw new Error("Could not create a Filo cloud conversation.");
+    const result = await created.json() as Array<{ id: string }>;
+    const id = result[0]?.id;
+    if (!id) throw new Error("Filo cloud history returned an invalid conversation.");
+    localStorage.setItem(CONVERSATION_KEY, id);
+    return id;
+  })();
+  try { return await conversationCreation; }
+  finally { conversationCreation = null; }
 }
 
 /** Restores the latest conversation belonging to the signed-in anonymous user. */
