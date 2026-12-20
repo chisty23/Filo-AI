@@ -121,6 +121,7 @@ export async function saveCloudConversation(messages: ChatMessage[]): Promise<vo
     role: message.role,
     content: message.content.slice(0, 16000),
     metadata: metadataFor(message),
+    created_at: new Date(message.createdAt).toISOString(),
   }));
   const saved = await request("messages?on_conflict=id", {
     method: "POST",
