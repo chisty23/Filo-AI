@@ -2,7 +2,7 @@
 
 ## Short description
 
-Filo is a web-based AI file agent that turns natural-language instructions into useful file work: understanding documents, analyzing structured data, organizing uploads, converting formats, and preparing files for sharing.
+Filo is a web-based AI file agent that turns natural-language instructions into useful file work: understanding documents, analyzing structured data, comparing datasets, organizing uploads, converting formats, and preparing files for sharing.
 
 ## The problem
 
@@ -10,9 +10,10 @@ People receive files in different formats and repeatedly switch between apps to 
 
 ## The solution
 
-Filo combines a conversational interface with a set of validated file-processing tools. Users upload supported files and describe the outcome they want. The agent selects relevant files, calls backend tools, and returns answers or new downloadable files.
+Filo combines a conversational interface with validated file-processing tools. Users upload supported files and describe the outcome they want. The agent selects relevant files, calls backend tools, and returns answers or new downloadable files.
 
 Examples:
+- Compare two CSV exports by a shared unique key and generate a row-level change report.
 - Summarize a long text-based PDF.
 - Inspect a CSV and report exact row counts, columns, and missing values.
 - Create a downloadable PNG bar chart from a selected CSV column.
@@ -22,7 +23,9 @@ Examples:
 
 ## What makes it different
 
-Filo is designed around completing file tasks, not only answering questions about file contents. Its AI agent can invoke explicit tools, while deterministic backend code handles operations that should not be guessed, such as CSV statistics, file grouping, conversions, and duplicate hashing. Generated outputs are returned as downloadable artifacts, and generated images can be previewed in the conversation.
+Filo is designed around completing file tasks, not only answering questions about file contents. Its AI agent can invoke explicit tools, while deterministic backend code handles operations that should not be guessed, such as CSV statistics, record-level comparisons, file grouping, conversions, and duplicate hashing. Generated outputs are returned as downloadable artifacts, and generated images can be previewed in the conversation.
+
+The CSV comparison demo is end-to-end: the sample files are loaded and uploaded through the normal workflow, the backend computes the differences, and Filo returns a downloadable result. The UI does not hardcode the expected answer.
 
 ## Technology
 
@@ -35,11 +38,11 @@ Filo is designed around completing file tasks, not only answering questions abou
 ## How to try it
 
 1. Open the live frontend: https://filo-frontend-f5vj.onrender.com
-2. Upload the included [sample CSV](../examples/users_export.csv).
-3. Ask: "Count the rows, list the columns, and calculate missing values per column."
-4. Ask: "Create a downloadable bar chart showing the number of users in each city."
+2. Select **Run live sample comparison** under **Compare two spreadsheets** to run the prepared end-to-end CSV workflow.
+3. Download the generated comparison CSV and inspect its added, removed, changed, and unchanged records.
+4. Upload the included [sample CSV](../examples/users_export.csv), ask for row counts and missing values, then ask Filo to create a downloadable chart.
 5. Try the other workflows in [the demo script](DEMO_SCRIPT.md).
 
 ## Current limitations
 
-The current upload allowlist supports TXT, Markdown, CSV, JSON, PDF, PNG, JPEG, GIF, and WebP. Video, audio, Office documents, archives, and scanned-PDF OCR are not supported. Uploads, generated files, and QR transfer sessions use temporary process-local storage and may stop working after a backend restart or redeploy. The live demo may sleep when the free hosting service is idle.
+The current upload allowlist supports TXT, Markdown, CSV, JSON, PDF, PNG, JPEG, GIF, and WebP. Video, audio, Office documents, archives, and scanned-PDF OCR are not supported. Uploads, generated files, and QR transfer sessions use temporary process-local storage and may stop working after a backend restart or redeploy. Browser chat history is stored locally in that browser; it is not cross-device or server-side conversation memory. The live demo may sleep when the free hosting service is idle.
