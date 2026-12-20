@@ -317,8 +317,9 @@ class LocalFileProcessor:
         counts = Counter((row.get(selected_column) or "").strip() or "(Missing)" for row in rows)
         if not counts:
             raise ApiError(422, "empty_csv", "The CSV has no data rows to chart.")
-        ranked = counts.most_common(11)
+        ranked = counts.most_common(12)
         if len(counts) > 12:
+            ranked = counts.most_common(11)
             ranked.append(("Other", sum(count for _, count in counts.most_common()[11:])))
         labels = [label[:38] for label, _ in ranked]
         values = [count for _, count in ranked]
