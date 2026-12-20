@@ -106,6 +106,9 @@ class LocalFileProcessor:
         elif operation == "csv_to_chart":
             self._require_count(files, 1)
             result = self._csv_to_chart(files[0], column)
+        elif operation == "csv_compare":
+            self._require_count(files, 2)
+            result = self._csv_compare(files[0], files[1], column)
         elif operation == "json_to_csv":
             self._require_count(files, 1)
             result = self._json_to_csv(files[0])
@@ -351,6 +354,52 @@ class LocalFileProcessor:
         image.save(output, format="PNG", optimize=True)
         return f"{_stem(upload)}-{_stem_column(selected_column)}-chart.png", "image/png", output.getvalue(), []
 
+    def _csv_compare(self, before_upload: StoredUpload, after_upload: StoredUpload, key_column: str | None = None) -> tuple[str, str, bytes, list[str]]:
+        """Compare two CSV snapshots by a unique, non-empty key and export exact changes."""
+        if any(item.metadata.extension.lower() != ".csv" for item in (before_upload, after_upload)):
+            raise ApiError(415, "unsupported_conversion", "CSV comparison requires exactly two CSV files.")
+
+        def read_rows(upload: StoredUpload) -> tuple[list[str], dict[str, dict[str, str]]]:
+            text = self._decode_text(upload.contents)
+            self._inspect_csv(text)
+            reader = csv.DictReader(io.StringIO(text, newline=""))
+            fields = list(reader.fieldnames or [])
+            rows: dict[str, dict[str, str]] = {}
+            for row_number, row in enumerate(reader, start=2):
+                key = (row.get(key_column or "") or "").strip()
+                if not key:
+                    raise ApiError(422, "missing_comparison_key", f"The key column is missing or empty in {upload.metadata.filename} (row {row_number}).")
+                if key in rows:
+                    raise ApiError(422, "duplicate_comparison_key", f"The key column contains a duplicate value in {upload.metadata.filename}.")
+                rows[key] = {name: (row.get(name) or "").strip() for name in fields}
+            return fields, rows
+
+        before_fields, before_rows = read_rows(before_upload)
+        after_fields, after_rows = read_rows(after_upload)
+        if not key_column or key_column not in before_fields or key_column not in after_fields:
+            raise ApiError(422, "invalid_comparison_key", "Choose a key column present in both CSV files.")
+        columns = list(dict.fromkeys([*before_fields, *after_fields]))
+        added = sorted(after_rows.keys() - before_rows.keys())
+        removed = sorted(before_rows.keys() - after_rows.keys())
+        shared = sorted(before_rows.keys() & after_rows.keys())
+        changed = [(key, [name for name in columns if name != key_column and before_rows[key].get(name, "") != after_rows[key].get(name, "")]) for key in shared]
+        changed = [(key, fields) for key, fields in changed if fields]
+        output = io.StringIO(newline="")
+        writer = csv.DictWriter(output, fieldnames=["change_type", key_column, "changed_columns", "before", "after"])
+        writer.writeheader()
+        for key in added:
+            writer.writerow({"change_type": "added", key_column: _csv_cell(key), "changed_columns": "", "before": "", "after": _csv_cell(after_rows[key])})
+        for key in removed:
+            writer.writerow({"change_type": "removed", key_column: _csv_cell(key), "changed_columns": "", "before": _csv_cell(before_rows[key]), "after": ""})
+        for key, differing in changed:
+            writer.writerow({"change_type": "changed", key_column: _csv_cell(key), "changed_columns": _csv_cell(", ".join(differing)), "before": _csv_cell({name: before_rows[key].get(name, "") for name in differing}), "after": _csv_cell({name: after_rows[key].get(name, "") for name in differing})})
+        notes = [
+            f"Compared {len(before_rows)} records in {before_upload.metadata.filename} with {len(after_rows)} records in {after_upload.metadata.filename} using key column '{key_column}'.",
+            f"Added: {len(added)}. Removed: {len(removed)}. Changed: {len(changed)}. Unchanged: {len(shared) - len(changed)}.",
+            "Rows with missing or duplicate keys are rejected; original files are unchanged.",
+        ]
+        filename = f"{_stem(before_upload)}-vs-{_stem(after_upload)}-comparison.csv"
+        return filename, "text/csv; charset=utf-8", output.getvalue().encode("utf-8"), notes
     def _json_to_csv(self, upload: StoredUpload) -> tuple[str, str, bytes, list[str]]:
         if upload.metadata.extension.lower() != ".json":
             raise ApiError(415, "unsupported_conversion", "JSON to CSV conversion requires a JSON file.")
