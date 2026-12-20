@@ -822,7 +822,7 @@ def _conversation_file_references(request: ConversationRequest) -> list[tuple[st
     if latest_attachment is None:
         return []
 
-    if re.search(r"\\bpdfs\\b", latest_attachment.content, re.IGNORECASE):
+    if re.search(r"\bpdfs\b", latest_attachment.content, re.IGNORECASE):
         selected_messages = [
             message for message in request.messages
             if message.role == "user" and message.file_ids
