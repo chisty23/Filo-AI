@@ -3,6 +3,7 @@ import { requestConversationReply } from "./conversationApi";
 import { uploadFiles } from "./uploadsApi";
 import type { UploadedFile } from "./uploadsApi";
 import type { ChatMessage, ConversationState } from "./types";
+import { clearCloudConversation, restoreCloudConversation, saveCloudConversation } from "./persistentConversation";
 
 const HISTORY_STORAGE_KEY = "filo.chat-history.v1";
 const MAX_SAVED_MESSAGES = 100;
@@ -51,6 +52,17 @@ export function useConversation() {
   const turnInFlight = useRef(false);
 
   useEffect(() => {
+    if (state.messages.length) return;
+    let active = true;
+    void restoreCloudConversation().then((saved) => {
+      if (!active || !saved?.length || messagesRef.current.length) return;
+      messagesRef.current = saved;
+      setState({ messages: saved, isResponding: false, errorMessage: null });
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     messagesRef.current = state.messages;
     try {
       if (state.messages.length) {
@@ -63,6 +75,9 @@ export function useConversation() {
       }
     } catch {
       // Chat remains usable if browser storage is unavailable or full.
+    }
+    if (state.messages.length) {
+      void saveCloudConversation(state.messages).catch(() => undefined);
     }
   }, [state.messages]);
 
@@ -141,6 +156,7 @@ export function useConversation() {
   }, [requestReply]);
 
   const clearConversation = useCallback(() => {
+    void clearCloudConversation().catch(() => undefined);
     messagesRef.current = [];
     setState({ messages: [], isResponding: false, errorMessage: null });
   }, []);
