@@ -5,6 +5,7 @@ import time
 
 from fastapi import UploadFile
 
+from app.auth import get_current_user_id
 from app.config import Settings
 from app.errors import ApiError
 from app.uploads.models import (
@@ -32,18 +33,21 @@ class FileIntakeService:
         self._storage_key_by_id: dict[str, str] = {}
         self._file_ids_by_upload: dict[str, tuple[str, ...]] = {}
         self._created_at_by_id: dict[str, float] = {}
+        self._owner_by_file: dict[str, str | None] = {}
+        self._owner_by_upload: dict[str, str | None] = {}
         self._generated_by_id: dict[str, GeneratedFileMetadata] = {}
         self._generated_storage_key_by_id: dict[str, str] = {}
         self._generated_created_at_by_id: dict[str, float] = {}
+        self._owner_by_generated: dict[str, str | None] = {}
         self._generated_download_tokens: dict[str, str] = {}
         self._active_size_bytes = 0
         self._receive_lock = asyncio.Lock()
 
     async def receive(self, uploads: list[UploadFile]) -> UploadBatchResponse:
         async with self._receive_lock:
-            return await self._receive(uploads)
+            return await self._receive(uploads, get_current_user_id())
 
-    async def _receive(self, uploads: list[UploadFile]) -> UploadBatchResponse:
+    async def _receive(self, uploads: list[UploadFile], owner_id: str | None) -> UploadBatchResponse:
         self.cleanup_expired()
         if not uploads:
             raise ApiError(400, "no_files", "Select at least one file to upload.")
@@ -93,6 +97,9 @@ class FileIntakeService:
                 self._storage_key_by_id[file_id] = storage_key
                 self._created_at_by_id[file_id] = time.monotonic()
             self._file_ids_by_upload[upload_id] = tuple(item.id for item in batch_metadata)
+            self._owner_by_upload[upload_id] = owner_id
+            for item in batch_metadata:
+                self._owner_by_file[item.id] = owner_id
             self._active_size_bytes += total_size
             return UploadBatchResponse(
                 upload_id=upload_id,
@@ -121,6 +128,9 @@ class FileIntakeService:
                 seen_ids[file_id] = upload_id
                 scoped_ids = self._file_ids_by_upload.get(upload_id)
                 metadata = self._metadata_by_id.get(file_id)
+                owner_id = get_current_user_id()
+                if owner_id is not None and (self._owner_by_upload.get(upload_id) != owner_id or self._owner_by_file.get(file_id) != owner_id):
+                    raise ApiError(404, "invalid_file_id", "One or more attached files are unavailable. Attach the files again.")
                 storage_key = self._storage_key_by_id.get(file_id)
                 if not scoped_ids or file_id not in scoped_ids or metadata is None or storage_key is None:
                     raise ApiError(404, "invalid_file_id", "One or more attached files are unavailable. Attach the files again.")
@@ -166,6 +176,7 @@ class FileIntakeService:
                 download_url=f"/api/v1/outputs/download/{download_token}",
             )
             self._generated_by_id[file_id] = metadata
+            self._owner_by_generated[file_id] = get_current_user_id()
             self._generated_storage_key_by_id[file_id] = storage_key
             self._generated_created_at_by_id[file_id] = time.monotonic()
             self._generated_download_tokens[hashlib.sha256(download_token.encode()).hexdigest()] = file_id
@@ -206,7 +217,8 @@ class FileIntakeService:
                 scoped_ids = self._file_ids_by_upload.get(upload_id, ())
                 metadata = self._metadata_by_id.get(file_id)
                 storage_key = self._storage_key_by_id.get(file_id)
-                if file_id in seen or file_id not in scoped_ids or metadata is None or storage_key is None:
+                owner_id = get_current_user_id()
+                if (owner_id is not None and (self._owner_by_upload.get(upload_id) != owner_id or self._owner_by_file.get(file_id) != owner_id)) or file_id in seen or file_id not in scoped_ids or metadata is None or storage_key is None:
                     raise ApiError(404, "transfer_source_unavailable", "One or more selected files are unavailable.")
                 seen.add(file_id)
                 remaining = max(0, self.settings.upload_ttl_minutes * 60 - int(now - self._created_at_by_id[file_id]))
@@ -242,15 +254,18 @@ class FileIntakeService:
                 if metadata:
                     self._active_size_bytes -= metadata.size_bytes
                 self._created_at_by_id.pop(file_id, None)
+                self._owner_by_file.pop(file_id, None)
         for upload_id, file_ids in list(self._file_ids_by_upload.items()):
             if all(file_id not in self._created_at_by_id for file_id in file_ids):
                 self._file_ids_by_upload.pop(upload_id, None)
+                self._owner_by_upload.pop(upload_id, None)
         for file_id, created_at in list(self._generated_created_at_by_id.items()):
             if now - created_at >= expires_after:
                 storage_key = self._generated_storage_key_by_id.pop(file_id, None)
                 if storage_key:
                     self.storage.remove(storage_key)
                 metadata = self._generated_by_id.pop(file_id, None)
+                self._owner_by_generated.pop(file_id, None)
                 if metadata:
                     self._active_size_bytes -= metadata.size_bytes
                 for token_hash, generated_id in list(self._generated_download_tokens.items()):
