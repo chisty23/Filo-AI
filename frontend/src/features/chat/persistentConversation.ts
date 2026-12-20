@@ -48,7 +48,7 @@ function fromStored(row: StoredMessage): ChatMessage {
   };
 }
 
-async function getOrCreateConversation(): Promise<string> {
+async function getOrCreateConversation(ownerId: string): Promise<string> {
   const saved = localStorage.getItem(CONVERSATION_KEY);
   if (saved) return saved;
   const response = await request("conversations?select=id&order=updated_at.desc&limit=1");
@@ -61,7 +61,7 @@ async function getOrCreateConversation(): Promise<string> {
   const created = await request("conversations", {
     method: "POST",
     headers: { Prefer: "return=representation" },
-    body: JSON.stringify({ title: "New chat" }),
+    body: JSON.stringify({ title: "New chat", owner_id: ownerId }),
   });
   if (!created.ok) throw new Error("Could not create a Filo cloud conversation.");
   const result = await created.json() as Array<{ id: string }>;
@@ -97,7 +97,7 @@ export async function saveCloudConversation(messages: ChatMessage[]): Promise<vo
   if (!messages.length || !SUPABASE_URL || !SUPABASE_KEY) return;
   const session = await getSupabaseSession();
   if (!session) return;
-  const conversationId = await getOrCreateConversation();
+  const conversationId = await getOrCreateConversation(session.userId);
   const latestUserText = [...messages].reverse().find((message) => message.role === "user")?.content ?? "New chat";
   const title = latestUserText.slice(0, 80) || "New chat";
   const update = await request(`conversations?id=eq.${encodeURIComponent(conversationId)}`, {
@@ -108,6 +108,7 @@ export async function saveCloudConversation(messages: ChatMessage[]): Promise<vo
   const rows = messages.slice(-100).map((message) => ({
     id: message.id,
     conversation_id: conversationId,
+    owner_id: session.userId,
     role: message.role,
     content: message.content.slice(0, 16000),
     metadata: metadataFor(message),
