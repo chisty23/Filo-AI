@@ -131,6 +131,7 @@ Each subsequent phase requires user approval before implementation.
 
 - [Build evidence pack](docs/CODEX_EVIDENCE_PACK.md) — verified implementation, safeguards, CI evidence, and the Codex session fields that must be filled from the actual Codex thread.
 - [Demo script](docs/DEMO_SCRIPT.md) — a short, repeatable product walkthrough.
+- [Sample CSV](examples/users_export.csv) — fictional test data for row counts, missing values, city grouping, and PNG chart generation.
 
 ## Live demo
 
