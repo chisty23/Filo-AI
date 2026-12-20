@@ -18,6 +18,12 @@ const workflows = [
     icon: "table",
   },
   {
+    title: "Compare two spreadsheets",
+    description: "Find new, removed, and changed records across two CSV files.",
+    prompt: "I want to compare two CSV files. I will upload both files. Identify the shared unique ID column, ask me which column to use if it is unclear, then report added, removed, changed, and unchanged records. Generate a downloadable comparison CSV.",
+    icon: "compare",
+  },
+  {
     title: "Create a chart",
     description: "Turn a CSV column into a downloadable PNG chart.",
     prompt: "I want a downloadable bar chart from my CSV. Ask me which column to use after I upload it.",
@@ -40,6 +46,9 @@ function WorkflowIcon({ name }: { name: string }) {
   }
   if (name === "chart") {
     return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.25h16M6.5 16V10m5 6V5m5 11v-8" /></svg>;
+  }
+  if (name === "compare") {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.75 5.5h7.5v13h-7.5zM12.75 5.5h7.5v13h-7.5zM5.75 9h3.5m-3.5 3h3.5m5.5-3h3.5m-3.5 3h3.5M9 16l1.5 1.5L12 16m-1.5 1.5V14" /></svg>;
   }
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.75 7.5h6l1.8 2h8.7v9.75H3.75zM3.75 7.5V5.25h6l1.8 2" /></svg>;
 }
