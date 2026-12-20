@@ -1,14 +1,18 @@
 # Filo demo script (about 2 minutes)
 
-Use the fictional sample dataset at `examples/users_export.csv`. Do not upload real personal or confidential files.
+Use the fictional sample datasets included with the app. Do not upload real personal or confidential files.
 
-## 1. Start with a mixed file batch
+## 1. Start with the one-click live comparison
 
-Upload a PDF, a PNG image, and a CSV. Ask:
+Open the live app and select **Run live sample comparison** under **Compare two spreadsheets**. Filo loads two small sample CSV files, uploads them through the normal file intake flow, and runs the real deterministic comparison operation.
 
-> Give me a short inventory of these files. Tell me what you can inspect from each one.
+The expected result is:
+- Added: 1 record (`1006`)
+- Removed: 1 record (`1003`)
+- Changed: 2 records (`1002` and `1005`)
+- Unchanged: 2 records (`1001` and `1004`)
 
-This demonstrates that the latest attachment batch is used and that the agent distinguishes file types.
+Download the generated comparison CSV. The output includes the change type, record key, changed columns, and before/after values. The counts are computed by the backend from the sample files; they are not hardcoded in the interface.
 
 ## 2. Show document understanding
 
@@ -20,7 +24,7 @@ For scanned/image-only PDFs, explain that OCR is not currently supported.
 
 ## 3. Show structured CSV analysis and a real output
 
-Upload `users_export.csv` and ask:
+Upload `examples/users_export.csv` and ask:
 
 > How many data rows are there? List the columns and count missing values in each column.
 
@@ -45,6 +49,7 @@ If demonstrating QR transfer, use only test files and explain that links are tem
 ## Submission notes
 
 - Show the live app, not only screenshots.
+- Lead with the one-click CSV comparison because it demonstrates an end-to-end workflow without requiring judges to prepare files.
 - Demonstrate the CSV PNG download and the ZIP output.
 - Do not claim video, Office-document, OCR, persistent cloud storage, or multi-device durability support; those are not in the current implementation.
 - Keep the demo files small and non-sensitive.
