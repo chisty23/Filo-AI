@@ -227,7 +227,8 @@ class FileIntakeService:
                 metadata = self._generated_by_id.get(file_id)
                 storage_key = self._generated_storage_key_by_id.get(file_id)
                 created_at = self._generated_created_at_by_id.get(file_id)
-                if file_id in seen or metadata is None or storage_key is None or created_at is None:
+                owner_id = get_current_user_id()
+                if (owner_id is not None and self._owner_by_generated.get(file_id) != owner_id) or file_id in seen or metadata is None or storage_key is None or created_at is None:
                     raise ApiError(404, "transfer_source_unavailable", "One or more selected files are unavailable.")
                 seen.add(file_id)
                 remaining = max(0, self.settings.upload_ttl_minutes * 60 - int(now - created_at))
