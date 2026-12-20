@@ -6,7 +6,6 @@ const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "").trim(
 const CONVERSATION_KEY = "filo.supabase.conversation.v1";
 let conversationCreation: Promise<string> | null = null;
 
-interface StoredConversation { id: string; title: string; updated_at: string; }
 interface StoredMessage { id: string; role: "user" | "assistant"; content: string; metadata: Record<string, unknown>; created_at: string; }
 
 async function request(path: string, init: RequestInit = {}): Promise<Response> {
