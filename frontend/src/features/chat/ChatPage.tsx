@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import BrandMark from "../../components/BrandMark";
 import ChatComposer from "./ChatComposer";
 import MessageBubble from "./MessageBubble";
 import { useConversation } from "./useConversation";
+import "./demo.css";
 
 const workflows = [
   {
@@ -20,8 +21,9 @@ const workflows = [
   {
     title: "Compare two spreadsheets",
     description: "Find new, removed, and changed records across two CSV files.",
-    prompt: "I want to compare two CSV files. I will upload both files. Identify the shared unique ID column, ask me which column to use if it is unclear, then report added, removed, changed, and unchanged records. Generate a downloadable comparison CSV.",
+    prompt: "Compare the two attached customer CSV files using customer_id as the unique key. Report exact counts of added, removed, changed, and unchanged records, explain which records changed and why, and create a downloadable comparison CSV. Use the deterministic comparison tool; do not estimate the counts.",
     icon: "compare",
+    demo: true,
   },
   {
     title: "Create a chart",
@@ -55,12 +57,43 @@ function WorkflowIcon({ name }: { name: string }) {
 
 export default function ChatPage() {
   const { messages, isResponding, errorMessage, sendMessage, retryLastTurn, clearConversation } = useConversation();
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
   const hasMessages = messages.length > 0;
   const endOfMessagesRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     endOfMessagesRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, isResponding]);
+
+  async function runComparisonDemo() {
+    if (demoLoading) return;
+    setDemoLoading(true);
+    setDemoError(null);
+    try {
+      const paths = [
+        "/sample-data/customers_january.csv",
+        "/sample-data/customers_february.csv",
+      ];
+      const responses = await Promise.all(paths.map((path) => fetch(path)));
+      if (responses.some((response) => !response.ok)) {
+        throw new Error("The sample files could not be loaded. Please try again.");
+      }
+      const contents = await Promise.all(responses.map((response) => response.text()));
+      const files = [
+        new File([contents[0]], "customers_january.csv", { type: "text/csv" }),
+        new File([contents[1]], "customers_february.csv", { type: "text/csv" }),
+      ];
+      await sendMessage(
+        "Compare these two sample customer datasets using customer_id as the unique key. Show the exact added, removed, changed, and unchanged counts, explain each changed record, and generate the downloadable comparison CSV.",
+        files,
+      );
+    } catch (error) {
+      setDemoError(error instanceof Error ? error.message : "The sample comparison could not start.");
+    } finally {
+      setDemoLoading(false);
+    }
+  }
 
   return (
     <div className="chat-app">
@@ -69,7 +102,10 @@ export default function ChatPage() {
           <BrandMark small />
           <span>filo</span>
         </a>
-        <div className="topbar-actions">\n          <div className="topbar-status"><span /> AI file assistant</div>\n          {hasMessages && <button className="topbar-new-chat" type="button" onClick={clearConversation}>New chat</button>}\n        </div>
+        <div className="topbar-actions">
+          <div className="topbar-status"><span /> AI file assistant</div>
+          {hasMessages && <button className="topbar-new-chat" type="button" onClick={clearConversation}>New chat</button>}
+        </div>
       </header>
 
       <main className="chat-main" id="home">
@@ -89,21 +125,33 @@ export default function ChatPage() {
               </div>
               <div className="welcome-workflows" aria-label="Example file workflows">
                 {workflows.map((workflow) => (
-                  <button
-                    className="workflow-card"
-                    key={workflow.title}
-                    type="button"
-                    onClick={() => void sendMessage(workflow.prompt)}
-                  >
-                    <span className="workflow-icon"><WorkflowIcon name={workflow.icon} /></span>
-                    <span className="workflow-copy">
-                      <strong>{workflow.title}</strong>
-                      <small>{workflow.description}</small>
-                    </span>
-                    <svg className="workflow-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
-                  </button>
+                  <div className="workflow-card-group" key={workflow.title}>
+                    <button
+                      className="workflow-card"
+                      type="button"
+                      onClick={() => void sendMessage(workflow.prompt)}
+                    >
+                      <span className="workflow-icon"><WorkflowIcon name={workflow.icon} /></span>
+                      <span className="workflow-copy">
+                        <strong>{workflow.title}</strong>
+                        <small>{workflow.description}</small>
+                      </span>
+                      <svg className="workflow-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
+                    </button>
+                    {"demo" in workflow && workflow.demo && (
+                      <button
+                        className="workflow-demo-button"
+                        type="button"
+                        onClick={() => void runComparisonDemo()}
+                        disabled={demoLoading}
+                      >
+                        {demoLoading ? "Preparing sample files…" : "Run live sample comparison"}
+                      </button>
+                    )}
+                  </div>
                 ))}
               </div>
+              {demoError && <p className="workflow-demo-error" role="alert">{demoError}</p>}
               <p className="supported-formats">
                 Supports PDF, TXT, Markdown, CSV, JSON, PNG, JPG, GIF and WebP.
               </p>

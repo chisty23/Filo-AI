@@ -1,0 +1,33 @@
+.workflow-card-group {
+  display: grid;
+  gap: 7px;
+}
+
+.workflow-demo-button {
+  justify-self: start;
+  margin-left: 49px;
+  padding: 7px 10px;
+  border: 1px solid #dce5d8;
+  border-radius: 8px;
+  background: #f5f8f3;
+  color: #435942;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.workflow-demo-button:hover:not(:disabled) {
+  border-color: #bdcdb8;
+  background: #edf3ea;
+}
+
+.workflow-demo-button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+.workflow-demo-error {
+  margin: 8px 0 0;
+  color: #a33e38;
+  font-size: 12px;
+}
