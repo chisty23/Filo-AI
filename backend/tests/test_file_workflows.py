@@ -934,7 +934,7 @@ def test_csv_comparison_exports_added_removed_and_changed_records(tmp_path: Path
 @pytest.mark.parametrize(("before_bytes", "after_bytes", "expected_code"), [
     (b"id,name\n1,Ada\n1,Duplicate\n", b"id,name\n1,Ada\n", "duplicate_comparison_key"),
     (b"id,name\n,Ada\n", b"id,name\n1,Ada\n", "missing_comparison_key"),
-    (b"id,name\n1,Ada\n", b"id,name\n1,Ada\n", "invalid_comparison_key"),
+    (b"code,name\n1,Ada\n", b"code,name\n1,Ada\n", "invalid_comparison_key"),
 ])
 def test_csv_comparison_rejects_ambiguous_keys(tmp_path: Path, before_bytes: bytes, after_bytes: bytes, expected_code: str) -> None:
     processor = LocalFileProcessor(Settings(_env_file=None, upload_storage_dir=tmp_path))
