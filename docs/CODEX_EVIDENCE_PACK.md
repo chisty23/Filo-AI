@@ -38,9 +38,9 @@ The repository CI workflow runs:
 2. Frontend TypeScript/Vite production build.
 
 Successful run for the core backend and frontend checks:  
-https://github.com/chisty23/Filo-AI/actions/runs/50649114429
+https://github.com/chisty23/Filo-AI/actions/runs/50649257883
 
-That run reported **96 backend tests passed** and a successful frontend build. A later UI preview change is being checked by the current pull-request workflow; update this evidence link to the final successful run before submitting.
+That run reported **96 backend tests passed** and a successful frontend build. This run includes the generated-image preview change in the frontend.
 
 ## Codex-session evidence — owner must complete
 
