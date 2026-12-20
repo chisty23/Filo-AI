@@ -24,21 +24,31 @@ Backend API docs: https://filo-backend-zufh.onrender.com/docs
 - Temporary QR/link sharing with scoped expiring tokens.
 - Browser-local chat history across refreshes in the same browser.
 
-## Judge-ready comparison workflow
+## Judge-ready workflows
 
-The welcome screen includes **Run live sample comparison** under **Compare two spreadsheets**. It loads two fictional CSV files, uploads them through the normal intake endpoint, and invokes the real deterministic backend comparison tool.
+### One-click CSV comparison
 
-The sample pair has a known result:
+The welcome screen includes **Run live sample comparison** under **Compare two spreadsheets**. It loads two fictional CSV files, uploads them through the normal intake endpoint, and invokes the deterministic backend comparison tool.
+
+Expected fixture result:
 - Added: 1 record.
 - Removed: 1 record.
 - Changed: 2 records.
 - Unchanged: 2 records.
 
-The counts are computed from the uploaded CSV contents by the backend. They are not hardcoded into the UI. The resulting CSV includes the change type, key, changed columns, and before/after values.
+The counts are computed from uploaded CSV contents by the backend, not hardcoded into the UI. The resulting CSV includes the change type, key, changed columns, and before/after values.
 
 Implementation: [PR #8](https://github.com/chisty23/Filo-AI/pull/8)  
 CI: [GitHub Actions run #27](https://github.com/chisty23/Filo-AI/actions/runs/50658401661)  
-Live Render deployment: `dep-dck17lcs728c73cbkh2g` — status was confirmed as `live` for commit `c2c5d3d5d3da4d93f019b48d042979b442d16681`.
+Live Render deployment: `dep-dck17lcs728c73cbkh2g` — confirmed live for commit `c2c5d3d5d3da4d93f019b48d042979b442d16681`.
+
+### One-click CSV chart
+
+The welcome screen includes **Generate sample city chart** under **Create a chart**. It uploads a fictional CSV through the normal file intake flow, invokes the deterministic chart operation for the `city` column, and returns a real PNG artifact with preview and download.
+
+Implementation: [PR #11](https://github.com/chisty23/Filo-AI/pull/11)  
+CI: [GitHub Actions run #33](https://github.com/chisty23/Filo-AI/actions/runs/50658683819)  
+Live Render deployment: `dep-dck18sou01pc73eoeadg` — confirmed live for commit `7f1c37769c730fb76379f1700ec25fa4b129a57a`.
 
 ## Engineering decisions and safeguards
 
@@ -57,7 +67,8 @@ The repository CI workflow runs:
 2. Frontend TypeScript/Vite production build.
 
 Recent successful runs:
-- [CSV comparison, judge demo, and sample fixtures — run #27](https://github.com/chisty23/Filo-AI/actions/runs/50658401661). Both backend tests and frontend production build passed.
+- [One-click CSV chart — run #33](https://github.com/chisty23/Filo-AI/actions/runs/50658683819). Backend tests and frontend production build passed.
+- [One-click CSV comparison — run #27](https://github.com/chisty23/Filo-AI/actions/runs/50658401661). Both jobs passed.
 - [Browser-local chat history — run #26](https://github.com/chisty23/Filo-AI/actions/runs/50657783291). Both jobs passed.
 - [Grounded cross-file answers — run #25](https://github.com/chisty23/Filo-AI/actions/runs/50657009338). Both jobs passed.
 - [CSV comparison backend — run #22](https://github.com/chisty23/Filo-AI/actions/runs/50656427055). Both jobs passed.
@@ -74,4 +85,4 @@ Do not fabricate a session ID or describe ChatGPT/GitHub Actions activity as Cod
 
 ## Demo guide
 
-See [DEMO_SCRIPT.md](./DEMO_SCRIPT.md) for the one-click CSV comparison, PDF understanding, CSV analysis and chart download, ZIP organization, and limits of temporary sharing.
+See [DEMO_SCRIPT.md](./DEMO_SCRIPT.md) for the one-click CSV comparison, chart generation, PDF understanding, CSV analysis, ZIP organization, and limits of temporary sharing.

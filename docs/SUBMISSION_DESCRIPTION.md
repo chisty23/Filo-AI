@@ -25,7 +25,7 @@ Examples:
 
 Filo is designed around completing file tasks, not only answering questions about file contents. Its AI agent can invoke explicit tools, while deterministic backend code handles operations that should not be guessed, such as CSV statistics, record-level comparisons, file grouping, conversions, and duplicate hashing. Generated outputs are returned as downloadable artifacts, and generated images can be previewed in the conversation.
 
-The CSV comparison demo is end-to-end: the sample files are loaded and uploaded through the normal workflow, the backend computes the differences, and Filo returns a downloadable result. The UI does not hardcode the expected answer.
+The one-click comparison and chart demos run through the same upload and processing paths used for ordinary user files. The interface does not hardcode the results or substitute pre-generated artifacts.
 
 ## Technology
 
@@ -38,9 +38,9 @@ The CSV comparison demo is end-to-end: the sample files are loaded and uploaded 
 ## How to try it
 
 1. Open the live frontend: https://filo-frontend-f5vj.onrender.com
-2. Select **Run live sample comparison** under **Compare two spreadsheets** to run the prepared end-to-end CSV workflow.
+2. Select **Run live sample comparison** under **Compare two spreadsheets**.
 3. Download the generated comparison CSV and inspect its added, removed, changed, and unchanged records.
-4. Upload the included [sample CSV](../examples/users_export.csv), ask for row counts and missing values, then ask Filo to create a downloadable chart.
+4. Select **Generate sample city chart** under **Create a chart** and inspect the generated PNG preview and download.
 5. Try the other workflows in [the demo script](DEMO_SCRIPT.md).
 
 ## Current limitations
