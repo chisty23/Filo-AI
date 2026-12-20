@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from app.config import Settings
 
 
-PROTECTED_PATHS = {"/api/v1/uploads", "/api/v1/conversations/respond"}
+PROTECTED_PATHS = {"/api/v1/uploads", "/api/v1/conversations/respond", "/api/v1/transfers"}
 
 
 async def require_supabase_user(request: Request, settings: Settings) -> JSONResponse | None:
