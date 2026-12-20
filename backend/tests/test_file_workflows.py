@@ -914,3 +914,32 @@ def test_invalid_tool_arguments_are_reported_as_failed_operation(tmp_path: Path)
     assert response.json()["operations"][0]["status"] == "failed"
     assert response.json()["files"] == []
 
+
+
+def test_csv_comparison_exports_added_removed_and_changed_records(tmp_path: Path) -> None:
+    processor = LocalFileProcessor(Settings(_env_file=None, upload_storage_dir=tmp_path))
+    before_bytes = b"id,name,city\n1,Ada,Dhaka\n2,Lin,Chattogram\n3,Sam,Sylhet\n"
+    after_bytes = b"id,name,city\n1,Ada,Dhaka\n2,Lin,Dhaka\n4,Jo,Khulna\n"
+    before = StoredUpload(metadata=UploadedFileMetadata(id="a" * 43, filename="january.csv", content_type="text/csv", size_bytes=len(before_bytes), extension=".csv"), contents=before_bytes)
+    after = StoredUpload(metadata=UploadedFileMetadata(id="b" * 43, filename="february.csv", content_type="text/csv", size_bytes=len(after_bytes), extension=".csv"), contents=after_bytes)
+    filename, content_type, content, notes = processor.convert("csv_compare", [before, after], "id")
+    rows = list(__import__("csv").DictReader(io.StringIO(content.decode("utf-8"))))
+    assert filename == "january-vs-february-comparison.csv"
+    assert content_type.startswith("text/csv")
+    assert [row["change_type"] for row in rows] == ["added", "removed", "changed"]
+    assert [row["id"] for row in rows] == ["4", "3", "2"]
+    assert "Added: 1. Removed: 1. Changed: 1. Unchanged: 1." in notes[1]
+
+
+@pytest.mark.parametrize(("before_bytes", "after_bytes", "expected_code"), [
+    (b"id,name\n1,Ada\n1,Duplicate\n", b"id,name\n1,Ada\n", "duplicate_comparison_key"),
+    (b"id,name\n,Ada\n", b"id,name\n1,Ada\n", "missing_comparison_key"),
+    (b"code,name\n1,Ada\n", b"code,name\n1,Ada\n", "invalid_comparison_key"),
+])
+def test_csv_comparison_rejects_ambiguous_keys(tmp_path: Path, before_bytes: bytes, after_bytes: bytes, expected_code: str) -> None:
+    processor = LocalFileProcessor(Settings(_env_file=None, upload_storage_dir=tmp_path))
+    before = StoredUpload(metadata=UploadedFileMetadata(id="a" * 43, filename="before.csv", content_type="text/csv", size_bytes=len(before_bytes), extension=".csv"), contents=before_bytes)
+    after = StoredUpload(metadata=UploadedFileMetadata(id="b" * 43, filename="after.csv", content_type="text/csv", size_bytes=len(after_bytes), extension=".csv"), contents=after_bytes)
+    with pytest.raises(Exception) as error:
+        processor.convert("csv_compare", [before, after], "id")
+    assert getattr(error.value, "code", None) == expected_code
