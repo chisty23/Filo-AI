@@ -14,9 +14,15 @@ from app.main import create_app
 
 
 class MockProvider:
-    def __init__(self, content: str = "Hello from Filo.", failure: str | None = None) -> None:
+    def __init__(
+        self,
+        content: str = "Hello from Filo.",
+        failure: str | None = None,
+        finish_reason: str | None = None,
+    ) -> None:
         self.content = content
         self.failure = failure
+        self.finish_reason = finish_reason
         self.calls: list[tuple[list[ProviderChatMessage], int]] = []
 
     async def complete(
@@ -29,7 +35,7 @@ class MockProvider:
         self.calls.append((list(messages), max_output_tokens))
         if self.failure:
             raise ProviderFailure(self.failure)
-        return ProviderCompletion(content=self.content, tool_calls=[])
+        return ProviderCompletion(content=self.content, tool_calls=[], finish_reason=self.finish_reason)
 
 
 def make_client(
@@ -76,7 +82,34 @@ def test_conversation_keeps_uploaded_text_out_of_provider_prompt_until_tool_call
     assert [message.role for message in messages] == ["system", "user"]
     assert "private file text" not in str([message.content for message in messages])
     assert messages[-1].content == "Please help with this file."
-    assert output_limit == 1024
+    assert output_limit == 4096
+
+
+def test_long_provider_response_is_preserved_without_backend_truncation(tmp_path: Path) -> None:
+    long_response = "Complete answer. " * 3000
+    client, provider = make_client(tmp_path, provider=MockProvider(content=long_response))
+    with client:
+        response = client.post(
+            "/api/v1/conversations/respond",
+            json={"messages": [{"role": "user", "content": "Give me a detailed response"}]},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["message"]["content"] == long_response
+    assert provider.calls[0][1] == 4096
+
+
+def test_provider_length_finish_reason_is_explained_to_user(tmp_path: Path) -> None:
+    client, _ = make_client(tmp_path, provider=MockProvider(content="Partial answer", finish_reason="length"))
+    with client:
+        response = client.post(
+            "/api/v1/conversations/respond",
+            json={"messages": [{"role": "user", "content": "Summarize this"}]},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["message"]["content"].startswith("Partial answer")
+    assert "Ask me to continue from the last complete point" in response.json()["message"]["content"]
 
 
 @pytest.mark.parametrize(
@@ -194,7 +227,7 @@ def test_openrouter_adapter_uses_backend_key_and_chat_completions_contract() -> 
         observed["url"] = str(request.url)
         observed["authorization"] = request.headers.get("authorization")
         observed["payload"] = await request.aread()
-        return httpx.Response(200, json={"choices": [{"message": {"content": "Adapter works."}}]})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Adapter works."}, "finish_reason": "length"}]})
 
     provider = OpenRouterChatProvider(
         model="openrouter/free",
@@ -210,10 +243,73 @@ def test_openrouter_adapter_uses_backend_key_and_chat_completions_contract() -> 
     )
 
     assert completion.content == "Adapter works."
+    assert completion.finish_reason == "length"
     assert observed["url"] == OPENROUTER_CHAT_URL
     assert observed["authorization"] == "Bearer test-secret-key"
     assert b'"model":"openrouter/free"' in observed["payload"]
     assert b'"max_tokens":80' in observed["payload"]
+
+
+def test_openrouter_adapter_normalizes_multiple_text_content_blocks() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        del request
+        return httpx.Response(200, json={"choices": [{"message": {"content": [
+            {"type": "text", "text": "First part."},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,hidden"}},
+            {"type": "output_text", "text": "Second part."},
+        ]}, "finish_reason": "length"}]})
+
+    provider = OpenRouterChatProvider(
+        model="openrouter/free",
+        api_key=SecretStr("test-secret-key"),
+        timeout_seconds=2,
+        transport=httpx.MockTransport(handler),
+    )
+    completion = asyncio.run(provider.complete(
+        [ProviderChatMessage(role="user", content="Summarize")], max_output_tokens=80,
+    ))
+
+    assert completion.content == "First part.\nSecond part."
+    assert completion.finish_reason == "length"
+
+
+def test_openrouter_adapter_rejects_response_with_only_non_text_content() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        del request
+        return httpx.Response(200, json={"choices": [{"message": {"content": [
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,hidden"}},
+        ]}}]})
+
+    provider = OpenRouterChatProvider(
+        model="openrouter/free", api_key=SecretStr("test-secret-key"), timeout_seconds=2,
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(ProviderFailure, match="invalid_response"):
+        asyncio.run(provider.complete(
+            [ProviderChatMessage(role="user", content="Summarize")], max_output_tokens=80,
+        ))
+
+
+def test_openrouter_adapter_accepts_empty_content_when_tool_call_is_present() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        del request
+        return httpx.Response(200, json={"choices": [{"message": {
+            "content": [],
+            "tool_calls": [{"id": "call-1", "function": {
+                "name": "inspect_files", "arguments": "{}",
+            }}],
+        }, "finish_reason": "tool_calls"}]})
+
+    provider = OpenRouterChatProvider(
+        model="openrouter/free", api_key=SecretStr("test-secret-key"), timeout_seconds=2,
+        transport=httpx.MockTransport(handler),
+    )
+    completion = asyncio.run(provider.complete(
+        [ProviderChatMessage(role="user", content="Inspect")], max_output_tokens=80,
+    ))
+
+    assert completion.content is None
+    assert completion.tool_calls[0].name == "inspect_files"
 
 
 def test_openrouter_adapter_maps_rate_limit_without_exposing_upstream_body() -> None:

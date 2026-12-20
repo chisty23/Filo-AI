@@ -1,7 +1,11 @@
 from collections.abc import Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 from typing import Protocol
+
+
+provider_request_stage: ContextVar[str] = ContextVar("provider_request_stage", default="conversation")
 
 
 class ProviderMessage(Protocol):
@@ -20,6 +24,9 @@ class ProviderToolCall:
 class ProviderCompletion:
     content: str | None
     tool_calls: list[ProviderToolCall]
+    provider: str | None = None
+    model: str | None = None
+    finish_reason: str | None = None
 
 
 class ChatProvider(Protocol):

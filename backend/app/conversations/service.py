@@ -18,7 +18,7 @@ SYSTEM_PROMPT = (
 )
 
 PROVIDER_FAILURES: dict[str, tuple[int, str, str]] = {
-    "not_configured": (503, "provider_not_configured", "Add the OpenRouter API key to backend settings to enable AI replies."),
+    "not_configured": (503, "provider_not_configured", "Add an OpenRouter or Groq API key to backend settings to enable AI replies."),
     "auth_failed": (503, "provider_auth_failed", "The AI provider rejected its API key. Check the backend configuration."),
     "model_unavailable": (503, "model_unavailable", "The configured free AI model is unavailable. Check the model setting and try again."),
     "rate_limited": (429, "provider_rate_limited", "The AI provider is at its current free-tier limit. Try again later."),
@@ -27,6 +27,7 @@ PROVIDER_FAILURES: dict[str, tuple[int, str, str]] = {
     "unavailable": (503, "provider_unavailable", "The AI provider is temporarily unavailable. Try again."),
     "invalid_response": (502, "invalid_provider_response", "The AI provider returned an unreadable response. Try again."),
     "request_rejected": (502, "provider_request_rejected", "The AI provider could not process this conversation."),
+    "providers_failed": (503, "providers_unavailable", "OpenRouter and Groq could not complete this request. Check provider status and try again."),
 }
 
 
@@ -82,11 +83,23 @@ class ConversationService:
             )
             raise ApiError(status_code, code, message) from None
 
+        if completion.finish_reason == "length" and not completion.content and not completion.tool_calls:
+            return ConversationResponse(
+                message=AssistantMessage(
+                    content="The provider reached its output limit before returning text. Try a shorter request or ask me to continue."
+                ),
+                provider=completion.provider or self.settings.ai_provider,
+                model=completion.model or self.settings.ai_model,
+            )
         if not completion.content or completion.tool_calls:
             raise ApiError(502, "invalid_provider_response", "The AI provider returned an unreadable response.")
 
+        content = completion.content
+        if completion.finish_reason == "length":
+            content += "\n\nThis response reached the provider's output limit. Ask me to continue from the last complete point."
+
         return ConversationResponse(
-            message=AssistantMessage(content=completion.content),
-            provider=self.settings.ai_provider,
-            model=self.settings.ai_model,
+            message=AssistantMessage(content=content),
+            provider=completion.provider or self.settings.ai_provider,
+            model=completion.model or self.settings.ai_model,
         )

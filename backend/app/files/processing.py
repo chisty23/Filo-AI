@@ -179,12 +179,13 @@ class LocalFileProcessor:
         text_parts = []
         remaining_chars = self.settings.file_processing_max_text_chars
         truncated = False
-        for page in reader.pages:
+        for page_number, page in enumerate(reader.pages, start=1):
             page_text = page.extract_text() or ""
             if len(page_text) > remaining_chars:
                 truncated = True
             page_text = page_text[:remaining_chars]
-            text_parts.append(page_text)
+            if page_text.strip():
+                text_parts.append(f"[Page {page_number}]\n{page_text}")
             remaining_chars -= len(page_text)
             if remaining_chars <= 0:
                 break
