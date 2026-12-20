@@ -810,16 +810,32 @@ class AgentWorkflowService:
 
 
 def _conversation_file_references(request: ConversationRequest) -> list[tuple[str, str]]:
-    # A new attachment batch replaces the active file scope. Follow-up messages
-    # without attachments continue using the most recent batch, rather than
-    # silently combining every file ever uploaded in the conversation.
-    for message in reversed(request.messages):
-        if message.role != "user" or not message.file_ids:
-            continue
+    # A new attachment batch replaces the active file scope by default. A plural
+    # PDF request is an explicit request to combine the PDF batches in this chat.
+    latest_attachment = next(
+        (
+            message for message in reversed(request.messages)
+            if message.role == "user" and message.file_ids
+        ),
+        None,
+    )
+    if latest_attachment is None:
+        return []
+
+    if re.search(r"\\bpdfs\\b", latest_attachment.content, re.IGNORECASE):
+        selected_messages = [
+            message for message in request.messages
+            if message.role == "user" and message.file_ids
+        ]
+    else:
+        selected_messages = [latest_attachment]
+
+    references: list[tuple[str, str]] = []
+    for message in selected_messages:
         if not message.upload_id:
             raise ApiError(422, "invalid_file_reference", "An upload identifier is required with file IDs.")
-        return list(dict.fromkeys((message.upload_id, file_id) for file_id in message.file_ids))
-    return []
+        references.extend((message.upload_id, file_id) for file_id in message.file_ids)
+    return list(dict.fromkeys(references))
 
 
 def _raise_provider_failure(failure: ProviderFailure) -> None:
