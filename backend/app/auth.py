@@ -1,4 +1,5 @@
 import httpx
+from contextvars import ContextVar, Token
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
@@ -45,3 +46,15 @@ async def require_supabase_user(request: Request, settings: Settings) -> JSONRes
             status_code=503,
             content={"error": {"code": "auth_unavailable", "message": "Filo could not verify your session. Please try again."}},
         )
+
+
+_current_user_id: ContextVar[str | None] = ContextVar("filo_current_user_id", default=None)
+
+def set_current_user_id(user_id: str | None) -> Token:
+    return _current_user_id.set(user_id)
+
+def reset_current_user_id(token: Token) -> None:
+    _current_user_id.reset(token)
+
+def get_current_user_id() -> str | None:
+    return _current_user_id.get()
