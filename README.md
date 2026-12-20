@@ -127,6 +127,11 @@ Each phase is intentionally small. Complete and review a phase, then wait for us
 
 Each subsequent phase requires user approval before implementation.
 
+## Submission and demo materials
+
+- [Build evidence pack](docs/CODEX_EVIDENCE_PACK.md) — verified implementation, safeguards, CI evidence, and the Codex session fields that must be filled from the actual Codex thread.
+- [Demo script](docs/DEMO_SCRIPT.md) — a short, repeatable product walkthrough.
+
 ## Live demo
 
 - Frontend: https://filo-frontend-f5vj.onrender.com\n- Backend health: https://filo-backend-zufh.onrender.com/api/v1/health\n- API documentation: https://filo-backend-zufh.onrender.com/docs\n\nThe app uses a static frontend and a FastAPI web service on Render's free tier. Free instances may sleep when idle. The backend filesystem and upload/transfer metadata are process-local and ephemeral; do not use temporary share links as permanent storage. A durable shared-storage adapter is a future production requirement.
