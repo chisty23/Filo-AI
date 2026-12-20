@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 from typing import Sequence
 
 from fastapi.testclient import TestClient
@@ -87,7 +86,7 @@ def test_latest_csv_attachment_replaces_previous_image_and_pdf_context(tmp_path:
             "/api/v1/uploads",
             files={"files": (
                 "users_export.csv",
-                b"name,email,city\\nAda,ada@example.com,London\\nGrace,,New York\\nLinus,linus@example.com,\\nKen,,Seattle\\n",
+                b"name,email,city\nAda,ada@example.com,London\nGrace,,New York\nLinus,linus@example.com,\nKen,,Seattle\n",
                 "text/csv",
             )},
         ).json()
