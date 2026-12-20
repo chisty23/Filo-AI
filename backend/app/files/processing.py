@@ -4,13 +4,13 @@ import io
 import json
 import time
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
 from xml.sax.saxutils import escape
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from reportlab.lib.pagesizes import letter
@@ -96,13 +96,16 @@ class LocalFileProcessor:
 
         return ExtractedFile(upload=upload, sha256=file_hash, text=text, details=details, truncated=truncated)
 
-    def convert(self, operation: str, files: list[StoredUpload]) -> tuple[str, str, bytes, list[str]]:
+    def convert(self, operation: str, files: list[StoredUpload], column: str | None = None) -> tuple[str, str, bytes, list[str]]:
         started_at = time.monotonic()
         if operation == "images_to_pdf":
             result = self._images_to_pdf(files)
         elif operation == "csv_to_json":
             self._require_count(files, 1)
             result = self._csv_to_json(files[0])
+        elif operation == "csv_to_chart":
+            self._require_count(files, 1)
+            result = self._csv_to_chart(files[0], column)
         elif operation == "json_to_csv":
             self._require_count(files, 1)
             result = self._json_to_csv(files[0])
@@ -287,6 +290,66 @@ class LocalFileProcessor:
             rows.append(row)
         return f"{_stem(upload)}.json", "application/json", json.dumps(rows, ensure_ascii=False, indent=2).encode("utf-8"), []
 
+    def _csv_to_chart(self, upload: StoredUpload, column: str | None = None) -> tuple[str, str, bytes, list[str]]:
+        """Create a PNG bar chart showing the frequency of values in one CSV column."""
+        if upload.metadata.extension.lower() != ".csv":
+            raise ApiError(415, "unsupported_conversion", "CSV chart generation requires a CSV file.")
+
+        text = self._decode_text(upload.contents)
+        self._inspect_csv(text)
+        reader = csv.DictReader(io.StringIO(text, newline=""))
+        fieldnames = reader.fieldnames or []
+        if not fieldnames:
+            raise ApiError(422, "invalid_csv", "The CSV must contain column headings.")
+        rows = list(reader)
+
+        selected_column = column.strip() if isinstance(column, str) else ""
+        if not selected_column:
+            selected_column = next(
+                (name for name in fieldnames if any(
+                    value and not _is_numeric(value.strip()) for value in (row.get(name, "") for row in rows)
+                )),
+                fieldnames[0],
+            )
+        if selected_column not in fieldnames:
+            raise ApiError(422, "invalid_chart_column", "The requested chart column was not found in the CSV.")
+
+        counts = Counter((row.get(selected_column) or "").strip() or "(Missing)" for row in rows)
+        if not counts:
+            raise ApiError(422, "empty_csv", "The CSV has no data rows to chart.")
+        ranked = counts.most_common(11)
+        if len(counts) > 12:
+            ranked.append(("Other", sum(count for _, count in counts.most_common()[11:])))
+        labels = [label[:38] for label, _ in ranked]
+        values = [count for _, count in ranked]
+
+        width, row_height = 1200, 46
+        height = max(440, 210 + len(labels) * row_height)
+        image = Image.new("RGB", (width, height), "#fbfcfa")
+        draw = ImageDraw.Draw(image)
+        font = ImageFont.load_default()
+        title_font = _load_chart_title_font()
+        draw.text((64, 42), f"{selected_column} distribution", fill="#20251f", font=title_font)
+        draw.text((66, 92), f"{sum(values)} rows · {len(counts)} distinct values", fill="#6b7168", font=font)
+
+        chart_left, chart_right, chart_top = 300, width - 100, 165
+        chart_bottom = chart_top + len(labels) * row_height
+        max_value = max(values) or 1
+        for tick in range(5):
+            x = chart_left + int((chart_right - chart_left) * tick / 4)
+            draw.line((x, chart_top - 12, x, chart_bottom), fill="#e4e9e1", width=2)
+            draw.text((x - 4, chart_bottom + 12), str(round(max_value * tick / 4)), fill="#737970", font=font)
+        for index, (label, value) in enumerate(zip(labels, values)):
+            y = chart_top + index * row_height
+            draw.text((64, y + 10), label, fill="#3f473d", font=font)
+            bar_width = max(3, int((chart_right - chart_left) * value / max_value))
+            draw.rounded_rectangle((chart_left, y + 4, chart_left + bar_width, y + 31), radius=8, fill="#5b7657")
+            draw.text((min(chart_left + bar_width + 12, chart_right + 12), y + 10), str(value), fill="#30382e", font=font)
+
+        output = io.BytesIO()
+        image.save(output, format="PNG", optimize=True)
+        return f"{_stem(upload)}-{_stem_column(selected_column)}-chart.png", "image/png", output.getvalue(), []
+
     def _json_to_csv(self, upload: StoredUpload) -> tuple[str, str, bytes, list[str]]:
         if upload.metadata.extension.lower() != ".json":
             raise ApiError(415, "unsupported_conversion", "JSON to CSV conversion requires a JSON file.")
@@ -355,6 +418,26 @@ class LocalFileProcessor:
     def _require_count(files: list[StoredUpload], required: int) -> None:
         if len(files) != required:
             raise ApiError(422, "invalid_file_count", "This conversion requires exactly one input file.")
+
+
+def _is_numeric(value: str) -> bool:
+    try:
+        float(value)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def _stem_column(value: str) -> str:
+    safe = "".join(character.lower() if character.isalnum() else "-" for character in value)
+    return "-".join(part for part in safe.split("-") if part)[:40] or "column"
+
+
+def _load_chart_title_font() -> ImageFont.ImageFont:
+    try:
+        return ImageFont.truetype("DejaVuSans.ttf", 30)
+    except OSError:
+        return ImageFont.load_default()
 
 
 def _stem(upload: StoredUpload) -> str:
