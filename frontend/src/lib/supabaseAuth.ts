@@ -2,7 +2,7 @@ const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? "").trim().replace(/\
 const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "").trim();
 const SESSION_KEY = "filo.supabase.session.v1";
 
-interface SupabaseSession { access_token: string; refresh_token?: string; expires_at?: number; }
+interface SupabaseSession { access_token: string; refresh_token?: string; expires_at?: number; user?: { id?: string }; }
 
 function readSession(): SupabaseSession | null {
   try {
@@ -46,4 +46,12 @@ export async function getAccessToken(): Promise<string | null> {
   if (!session.access_token) throw new Error("Supabase did not return an access token.");
   saveSession(session);
   return session.access_token;
+}
+
+
+export async function getSupabaseSession(): Promise<{ accessToken: string; userId: string } | null> {
+  const accessToken = await getAccessToken();
+  const session = readSession();
+  const userId = session?.user?.id;
+  return accessToken && userId ? { accessToken, userId } : null;
 }
