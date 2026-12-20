@@ -2,7 +2,7 @@ const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? "").trim().replace(/\
 const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "").trim();
 const SESSION_KEY = "filo.supabase.session.v1";
 
-interface SupabaseSession { access_token: string; refresh_token?: string; expires_at?: number; user?: { id?: string }; }
+interface SupabaseSession { access_token: string; refresh_token?: string; expires_at?: number; expires_in?: number; user?: { id?: string }; }
 
 function readSession(): SupabaseSession | null {
   try {
@@ -14,6 +14,9 @@ function readSession(): SupabaseSession | null {
 }
 
 function saveSession(session: SupabaseSession): void {
+  if (!session.expires_at && typeof session.expires_in === 'number') {
+    session.expires_at = Math.floor(Date.now() / 1000) + session.expires_in;
+  }
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
 }
 
