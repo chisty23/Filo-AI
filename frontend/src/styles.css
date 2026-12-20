@@ -26,7 +26,7 @@ button { color: inherit; }
 .brand-mark { width: 48px; height: 48px; flex: 0 0 auto; display: inline-grid; place-items: center; border-radius: 16px; background: var(--accent); color: white; font-size: 31px; font-weight: 650; letter-spacing: -3px; line-height: 1; }
 .brand-mark--small { width: 30px; height: 30px; border-radius: 10px; font-size: 20px; letter-spacing: -2px; }
 .topbar-status { display: inline-flex; align-items: center; gap: 8px; color: #74766f; font-size: 12px; font-weight: 550; }
-.topbar-status span { width: 7px; height: 7px; border-radius: 50%; background: #d3a85f; }
+.topbar-status span { width: 7px; height: 7px; border-radius: 50%; background: #d3a85f; }\n.topbar-actions { display: inline-flex; align-items: center; gap: 16px; }\n.topbar-new-chat { padding: 8px 11px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: #56594f; font-size: 11px; font-weight: 600; cursor: pointer; }\n.topbar-new-chat:hover { border-color: #cbd3c7; background: #f8faf7; }
 
 .chat-main { width: 100%; max-width: 1050px; flex: 1; min-height: 0; margin: 0 auto; padding: 0 34px; display: flex; }
 .conversation { width: 100%; min-height: 0; flex: 1; display: flex; justify-content: center; }

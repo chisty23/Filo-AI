@@ -21,11 +21,16 @@ interface ApiErrorResponse {
 }
 
 function toRequestMessage(message: ChatMessage): ConversationRequestMessage {
+  const uploadIsAvailable = Boolean(
+    message.uploadId
+    && message.uploadExpiresInSeconds
+    && Date.now() < message.createdAt + message.uploadExpiresInSeconds * 1000,
+  );
   return {
     role: message.role,
     content: message.content,
-    ...(message.uploadId ? { upload_id: message.uploadId } : {}),
-    ...(message.attachments?.length
+    ...(uploadIsAvailable && message.uploadId ? { upload_id: message.uploadId } : {}),
+    ...(uploadIsAvailable && message.attachments?.length
       ? { file_ids: message.attachments.map((file) => file.id) }
       : {}),
   };
