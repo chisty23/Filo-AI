@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.auth import require_supabase_user
+from app.auth import require_supabase_user, reset_current_user_id, set_current_user_id
 from app.ai.factory import create_provider
 from app.ai.provider import ChatProvider
 from app.agent.service import AgentWorkflowService
@@ -90,7 +90,12 @@ def create_app(
         auth_error = await require_supabase_user(request, app_settings)
         if auth_error is not None:
             return auth_error
-        return await call_next(request)
+        user_id = getattr(request.state, 'filo_user_id', None)
+        token = set_current_user_id(user_id)
+        try:
+            return await call_next(request)
+        finally:
+            reset_current_user_id(token)
 
     api_router = APIRouter()
 
