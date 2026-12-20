@@ -1,0 +1,94 @@
+import { useCallback, useRef, useState } from "react";
+import { requestConversationReply } from "./conversationApi";
+import { uploadFiles } from "./uploadsApi";
+import type { UploadedFile } from "./uploadsApi";
+import type { ChatMessage, ConversationState } from "./types";
+
+function createMessage(role: ChatMessage["role"], content: string): ChatMessage {
+  return {
+    id: crypto.randomUUID(),
+    role,
+    content,
+    createdAt: Date.now(),
+  };
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Filo could not answer right now. Try again.";
+}
+
+export function useConversation() {
+  const [state, setState] = useState<ConversationState>({
+    messages: [],
+    isResponding: false,
+    errorMessage: null,
+  });
+  const messagesRef = useRef<ChatMessage[]>([]);
+  const turnInFlight = useRef(false);
+
+  const requestReply = useCallback(async (history: ChatMessage[]) => {
+    setState({ messages: history, isResponding: true, errorMessage: null });
+    try {
+      const response = await requestConversationReply(history);
+      const assistantMessage: ChatMessage = {
+        ...createMessage("assistant", response.message.content),
+        operations: response.operations,
+        generatedFiles: response.files,
+      };
+      const updatedMessages = [...history, assistantMessage];
+      messagesRef.current = updatedMessages;
+      setState({ messages: updatedMessages, isResponding: false, errorMessage: null });
+    } catch (error) {
+      setState({ messages: history, isResponding: false, errorMessage: errorMessage(error) });
+    }
+  }, []);
+
+  const sendMessage = useCallback(async (
+    value: string,
+    files: File[] = [],
+    onProgress: (progress: number) => void = () => undefined,
+  ): Promise<boolean> => {
+    const content = value.trim();
+    if (turnInFlight.current || (!content && files.length === 0)) return false;
+    turnInFlight.current = true;
+
+    try {
+      let attachments: UploadedFile[] = [];
+      let uploadId: string | undefined;
+      let uploadExpiresInSeconds: number | undefined;
+      if (files.length > 0) {
+        const uploadedBatch = await uploadFiles(files, onProgress);
+        attachments = uploadedBatch.files;
+        uploadId = uploadedBatch.upload_id;
+        uploadExpiresInSeconds = uploadedBatch.expires_in_seconds;
+      }
+
+      const messageContent = content || `Attached ${attachments.length} ${attachments.length === 1 ? "file" : "files"}.`;
+      const userMessage: ChatMessage = {
+        ...createMessage("user", messageContent),
+        ...(attachments.length ? { attachments } : {}),
+        ...(uploadId ? { uploadId } : {}),
+        ...(uploadExpiresInSeconds ? { uploadExpiresInSeconds } : {}),
+      };
+      const history = [...messagesRef.current, userMessage];
+      messagesRef.current = history;
+      await requestReply(history);
+      return true;
+    } finally {
+      turnInFlight.current = false;
+    }
+  }, [requestReply]);
+
+  const retryLastTurn = useCallback(async () => {
+    const latestMessage = messagesRef.current[messagesRef.current.length - 1];
+    if (turnInFlight.current || latestMessage?.role !== "user") return;
+    turnInFlight.current = true;
+    try {
+      await requestReply(messagesRef.current);
+    } finally {
+      turnInFlight.current = false;
+    }
+  }, [requestReply]);
+
+  return { ...state, sendMessage, retryLastTurn };
+}

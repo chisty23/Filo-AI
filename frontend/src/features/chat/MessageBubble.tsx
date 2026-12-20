@@ -1,0 +1,83 @@
+import { useState } from "react";
+import BrandMark from "../../components/BrandMark";
+import TransferDialog from "./TransferDialog";
+import type { TransferSource } from "./transferApi";
+import type { ChatMessage } from "./types";
+
+interface MessageBubbleProps {
+  message: ChatMessage;
+}
+
+export default function MessageBubble({ message }: MessageBubbleProps) {
+  const isAssistant = message.role === "assistant";
+  const [showTransfer, setShowTransfer] = useState(false);
+  const transferSources: TransferSource[] = [
+    ...(message.attachments ?? []).map((file) => ({
+      kind: "upload" as const,
+      upload_id: message.uploadId ?? "",
+      file_id: file.id,
+      filename: file.filename,
+      content_type: file.content_type,
+      size_bytes: file.size_bytes,
+    })),
+    ...(message.generatedFiles ?? []).map((file) => ({
+      kind: "generated" as const,
+      file_id: file.id,
+      filename: file.filename,
+      content_type: file.content_type,
+      size_bytes: file.size_bytes,
+    })),
+  ];
+
+  return (
+    <article className={`message-row message-row--${message.role}`}>
+      {isAssistant && <BrandMark small />}
+      <div className="message-content">
+        {isAssistant && (
+          <div className="message-meta">
+            <span className="message-author">Filo</span>
+          </div>
+        )}
+        <div className={`message-bubble message-bubble--${message.role}`}>
+          <p>{message.content}</p>
+          {message.attachments && message.attachments.length > 0 && (
+            <div className="message-attachments">
+              {message.attachments.map((file) => (
+                <div className="message-attachment" key={file.id}>
+                  <span className="message-attachment-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M7 3.75h7l4 4v12.5H7zM14 3.75v4h4M9.5 12h6m-6 3.5h6" /></svg>
+                  </span>
+                  <span><strong>{file.filename}</strong><small>{file.content_type} · {file.size_bytes.toLocaleString()} bytes</small></span>
+                </div>
+              ))}
+            </div>
+          )}
+          {message.operations && message.operations.length > 0 && (
+            <div className="file-operation-list" aria-label="File operation results">
+              {message.operations.map((operation, index) => (
+                <div className={`file-operation file-operation--${operation.status}`} key={`${operation.operation}-${index}`}>
+                  <strong>{operation.status === "succeeded" ? "Completed" : operation.status === "partial" ? "Partially completed" : "Could not complete"}</strong>
+                  <span>{operation.message}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {message.generatedFiles && message.generatedFiles.length > 0 && (
+            <div className="generated-files" aria-label="Generated files">
+              {message.generatedFiles.map((file) => (
+                <a className="generated-file" href={file.download_url} download={file.filename} key={file.id}>
+                  <span><strong>{file.filename}</strong><small>{file.content_type} · {file.size_bytes.toLocaleString()} bytes</small></span>
+                  <span aria-hidden="true">Download</span>
+                </a>
+              ))}
+            </div>
+          )}
+          {transferSources.length > 0 && transferSources.every((file) => file.kind !== "upload" || Boolean(file.upload_id)) && (
+            <button className="message-transfer-button" type="button" onClick={() => setShowTransfer(true)}>Share files</button>
+          )}
+        </div>
+      </div>
+      {showTransfer && <TransferDialog sources={transferSources} onClose={() => setShowTransfer(false)} />}
+    </article>
+  );
+}

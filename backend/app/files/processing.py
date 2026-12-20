@@ -1,0 +1,336 @@
+import csv
+import hashlib
+import io
+import json
+import time
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+from typing import Any
+from xml.sax.saxutils import escape
+
+from PIL import Image, ImageOps, UnidentifiedImageError
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+
+from app.config import Settings
+from app.errors import ApiError
+from app.uploads.models import StoredUpload
+
+BYTES_PER_MEGABYTE = 1024 * 1024
+MAX_CSV_ROWS = 100_000
+
+
+@dataclass(frozen=True)
+class ExtractedFile:
+    upload: StoredUpload
+    sha256: str
+    text: str | None
+    details: dict[str, Any]
+    truncated: bool = False
+
+    def model_context(self) -> dict[str, Any]:
+        return {
+            "id": self.upload.metadata.id,
+            "filename": self.upload.metadata.filename,
+            "content_type": self.upload.metadata.content_type,
+            "size_bytes": self.upload.metadata.size_bytes,
+            "sha256": self.sha256,
+            "metadata": self.details,
+            "text": self.text,
+            "text_truncated": self.truncated,
+        }
+
+
+class LocalFileProcessor:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+
+    def inspect(self, files: list[StoredUpload]) -> list[ExtractedFile]:
+        started_at = time.monotonic()
+        inspected = []
+        for upload in files:
+            if time.monotonic() - started_at > self.settings.file_processing_timeout_seconds:
+                raise ApiError(504, "file_processing_timeout", "File inspection exceeded its time limit.")
+            inspected.append(self.inspect_file(upload))
+        return inspected
+
+    def inspect_file(self, upload: StoredUpload) -> ExtractedFile:
+        extension = upload.metadata.extension.lower()
+        file_hash = hashlib.sha256(upload.contents).hexdigest()
+        details: dict[str, Any] = {"extension": extension}
+        text: str | None = None
+        truncated = False
+
+        try:
+            if extension in {".txt", ".md"}:
+                text = self._decode_text(upload.contents)
+            elif extension == ".csv":
+                text = self._decode_text(upload.contents)
+                details["row_count"] = self._count_csv_rows(text)
+            elif extension == ".json":
+                value = json.loads(self._decode_text(upload.contents))
+                details["json_type"] = _json_type(value)
+                text = json.dumps(value, ensure_ascii=False, indent=2)
+            elif extension == ".pdf":
+                text, page_count, truncated = self._extract_pdf(upload.contents)
+                details["page_count"] = page_count
+            elif extension in {".png", ".jpg", ".jpeg", ".gif", ".webp"}:
+                details.update(self._inspect_image(upload.contents))
+            else:
+                raise ApiError(415, "unsupported_file_type", "This file type cannot be inspected.")
+        except ApiError:
+            raise
+        except (UnicodeDecodeError, json.JSONDecodeError, csv.Error, ValueError, PdfReadError, OSError, UnidentifiedImageError):
+            raise ApiError(422, "file_unreadable", "The file could not be read safely. It may be corrupted or unsupported.") from None
+
+        if text is not None and len(text) > self.settings.file_processing_max_text_chars:
+            text = text[: self.settings.file_processing_max_text_chars]
+            truncated = True
+        if text is not None and not text.strip():
+            raise ApiError(422, "empty_extracted_text", "The file does not contain readable text.")
+
+        return ExtractedFile(upload=upload, sha256=file_hash, text=text, details=details, truncated=truncated)
+
+    def convert(self, operation: str, files: list[StoredUpload]) -> tuple[str, str, bytes, list[str]]:
+        started_at = time.monotonic()
+        if operation == "images_to_pdf":
+            result = self._images_to_pdf(files)
+        elif operation == "csv_to_json":
+            self._require_count(files, 1)
+            result = self._csv_to_json(files[0])
+        elif operation == "json_to_csv":
+            self._require_count(files, 1)
+            result = self._json_to_csv(files[0])
+        elif operation == "text_to_txt":
+            self._require_count(files, 1)
+            extracted = self.inspect_file(files[0])
+            if extracted.text is None:
+                raise ApiError(415, "unsupported_conversion", "This file has no extractable text.")
+            result = (f"{_stem(files[0])}.txt", "text/plain", extracted.text.encode("utf-8"), [])
+        elif operation == "text_to_pdf":
+            self._require_count(files, 1)
+            extracted = self.inspect_file(files[0])
+            if extracted.text is None:
+                raise ApiError(415, "unsupported_conversion", "This file has no extractable text.")
+            result = self._text_to_pdf(files[0], extracted.text, extracted.truncated)
+        else:
+            raise ApiError(422, "unsupported_operation", "This conversion is not supported.")
+
+        if time.monotonic() - started_at > self.settings.file_processing_timeout_seconds:
+            raise ApiError(504, "file_processing_timeout", "File conversion exceeded its time limit.")
+        if len(result[2]) > self.settings.file_processing_max_output_size_mb * BYTES_PER_MEGABYTE:
+            raise ApiError(413, "output_too_large", "The generated file exceeds the output size limit.")
+        return result
+
+    def organize(self, operation: str, files: list[ExtractedFile]) -> dict[str, Any]:
+        manifest = [
+            {
+                "id": item.upload.metadata.id,
+                "filename": item.upload.metadata.filename,
+                "extension": item.upload.metadata.extension,
+                "content_type": item.upload.metadata.content_type,
+                "size_bytes": item.upload.metadata.size_bytes,
+                "sha256": item.sha256,
+                "metadata": item.details,
+            }
+            for item in files
+        ]
+        if operation == "manifest":
+            return {"operation": operation, "files": manifest}
+        if operation == "group_by_type":
+            groups: dict[str, list[str]] = defaultdict(list)
+            for item in files:
+                groups[item.upload.metadata.extension.lstrip(".").upper()].append(item.upload.metadata.filename)
+            return {"operation": operation, "groups": dict(groups)}
+        if operation == "find_duplicates":
+            by_hash: dict[str, list[str]] = defaultdict(list)
+            for item in files:
+                by_hash[item.sha256].append(item.upload.metadata.filename)
+            duplicates = [names for names in by_hash.values() if len(names) > 1]
+            return {"operation": operation, "duplicate_groups": duplicates, "files": manifest}
+        return {"operation": operation, "files": [item.model_context() for item in files]}
+
+    def image_data_url(self, upload: StoredUpload) -> str:
+        if upload.metadata.extension.lower() not in {".png", ".jpg", ".jpeg", ".gif", ".webp"}:
+            raise ApiError(415, "unsupported_file_type", "Only image files can be sent for visual analysis.")
+        image = self._open_image(upload.contents)
+        if image.width * image.height > self.settings.file_processing_max_image_pixels:
+            raise ApiError(413, "image_too_large", "The image exceeds the visual analysis pixel limit.")
+        image.seek(0)
+        image = ImageOps.exif_transpose(image).convert("RGB")
+        image.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+        output = io.BytesIO()
+        image.save(output, format="JPEG", quality=82, optimize=True)
+        import base64
+
+        return f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
+
+    def _extract_pdf(self, contents: bytes) -> tuple[str, int, bool]:
+        reader = PdfReader(io.BytesIO(contents), strict=False)
+        if reader.is_encrypted:
+            raise ApiError(422, "encrypted_pdf", "Password-protected PDFs are not supported.")
+        page_count = len(reader.pages)
+        if page_count > self.settings.file_processing_max_pdf_pages:
+            raise ApiError(413, "pdf_too_many_pages", "The PDF exceeds the page processing limit.")
+        text_parts = []
+        remaining_chars = self.settings.file_processing_max_text_chars
+        truncated = False
+        for page in reader.pages:
+            page_text = page.extract_text() or ""
+            if len(page_text) > remaining_chars:
+                truncated = True
+            page_text = page_text[:remaining_chars]
+            text_parts.append(page_text)
+            remaining_chars -= len(page_text)
+            if remaining_chars <= 0:
+                break
+        return "\n\n".join(text_parts), page_count, truncated
+
+    def _inspect_image(self, contents: bytes) -> dict[str, Any]:
+        image = self._open_image(contents)
+        width, height = image.size
+        if width * height > self.settings.file_processing_max_image_pixels:
+            raise ApiError(413, "image_too_large", "The image exceeds the pixel processing limit.")
+        return {"width": width, "height": height, "frames": getattr(image, "n_frames", 1), "format": image.format}
+
+    def _open_image(self, contents: bytes) -> Image.Image:
+        image = Image.open(io.BytesIO(contents))
+        if image.width * image.height > self.settings.file_processing_max_image_pixels:
+            image.close()
+            raise ApiError(413, "image_too_large", "The image exceeds the pixel processing limit.")
+        image.verify()
+        image = Image.open(io.BytesIO(contents))
+        return image
+
+    def _images_to_pdf(self, files: list[StoredUpload]) -> tuple[str, str, bytes, list[str]]:
+        if not files or any(file.metadata.extension.lower() not in {".png", ".jpg", ".jpeg", ".gif", ".webp"} for file in files):
+            raise ApiError(415, "unsupported_conversion", "Select only supported image files for PDF conversion.")
+        images: list[Image.Image] = []
+        notes: list[str] = []
+        try:
+            total_pixels = 0
+            for upload in files:
+                image = self._open_image(upload.contents)
+                total_pixels += image.width * image.height
+                if total_pixels > self.settings.file_processing_max_image_pixels * 2:
+                    image.close()
+                    raise ApiError(413, "image_batch_too_large", "The combined images exceed the conversion pixel limit.")
+                if getattr(image, "n_frames", 1) > 1:
+                    notes.append(f"{upload.metadata.filename}: only the first frame was included.")
+                image.seek(0)
+                image = ImageOps.exif_transpose(image)
+                if image.mode not in {"RGB", "L"}:
+                    image = image.convert("RGB")
+                images.append(image.copy())
+            output = io.BytesIO()
+            images[0].save(output, format="PDF", save_all=True, append_images=images[1:], resolution=150)
+            return "images.pdf", "application/pdf", output.getvalue(), notes
+        finally:
+            for image in images:
+                image.close()
+
+    def _csv_to_json(self, upload: StoredUpload) -> tuple[str, str, bytes, list[str]]:
+        if upload.metadata.extension.lower() != ".csv":
+            raise ApiError(415, "unsupported_conversion", "CSV to JSON conversion requires a CSV file.")
+        text = self._decode_text(upload.contents)
+        reader = csv.DictReader(io.StringIO(text, newline=""))
+        if not reader.fieldnames or any(not name.strip() for name in reader.fieldnames):
+            raise ApiError(422, "invalid_csv", "The CSV must contain non-empty column headings.")
+        if len(set(reader.fieldnames)) != len(reader.fieldnames):
+            raise ApiError(422, "invalid_csv", "The CSV contains duplicate column headings.")
+        rows = []
+        for index, row in enumerate(reader, start=1):
+            if index > MAX_CSV_ROWS:
+                raise ApiError(413, "too_many_rows", "The CSV exceeds the row processing limit.")
+            if None in row:
+                raise ApiError(422, "invalid_csv", "The CSV has rows with a different number of columns.")
+            rows.append(row)
+        return f"{_stem(upload)}.json", "application/json", json.dumps(rows, ensure_ascii=False, indent=2).encode("utf-8"), []
+
+    def _json_to_csv(self, upload: StoredUpload) -> tuple[str, str, bytes, list[str]]:
+        if upload.metadata.extension.lower() != ".json":
+            raise ApiError(415, "unsupported_conversion", "JSON to CSV conversion requires a JSON file.")
+        try:
+            rows = json.loads(self._decode_text(upload.contents))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise ApiError(422, "invalid_json", "The JSON file is invalid.") from None
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ApiError(422, "invalid_json_shape", "JSON to CSV conversion requires a list of objects.")
+        if len(rows) > MAX_CSV_ROWS:
+            raise ApiError(413, "too_many_rows", "The JSON exceeds the row processing limit.")
+        if any(not isinstance(key, str) for row in rows for key in row):
+            raise ApiError(422, "invalid_json_shape", "Each JSON row must use string keys.")
+        fieldnames = list(dict.fromkeys(key for row in rows for key in row))
+        output = io.StringIO(newline="")
+        writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction="raise")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({key: _csv_cell(row.get(key, "")) for key in fieldnames})
+        return f"{_stem(upload)}.csv", "text/csv", output.getvalue().encode("utf-8"), []
+
+    def _text_to_pdf(self, upload: StoredUpload, text: str, truncated: bool) -> tuple[str, str, bytes, list[str]]:
+        output = io.BytesIO()
+        document = SimpleDocTemplate(output, pagesize=letter, title=f"{_stem(upload)} prepared by Filo")
+        style = getSampleStyleSheet()["BodyText"]
+        style.fontName = "Helvetica"
+        style.fontSize = 9
+        style.leading = 12
+        paragraphs = [Paragraph(escape(line) or "&nbsp;", style) for line in text.splitlines()]
+        document.build(paragraphs or [Paragraph("&nbsp;", style)])
+        notes = ["Source text was limited to the configured extraction character cap."] if truncated else []
+        return f"{_stem(upload)}.pdf", "application/pdf", output.getvalue(), notes
+
+    @staticmethod
+    def _decode_text(contents: bytes) -> str:
+        return contents.decode("utf-8-sig")
+
+    @staticmethod
+    def _count_csv_rows(text: str) -> int:
+        reader = csv.reader(io.StringIO(text, newline=""))
+        count = 0
+        for count, _ in enumerate(reader, start=1):
+            if count > MAX_CSV_ROWS:
+                return count
+        return count
+
+    @staticmethod
+    def _require_count(files: list[StoredUpload], required: int) -> None:
+        if len(files) != required:
+            raise ApiError(422, "invalid_file_count", "This conversion requires exactly one input file.")
+
+
+def _stem(upload: StoredUpload) -> str:
+    stem = PurePosixPath(upload.metadata.filename).stem
+    safe = "".join(character for character in stem if character.isalnum() or character in {"-", "_", " "}).strip()
+    return safe[:80] or "filo_output"
+
+
+def _json_type(value: Any) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, dict):
+        return "object"
+    if isinstance(value, list):
+        return "array"
+    if isinstance(value, (int, float)):
+        return "number"
+    return "string"
+
+
+def _csv_cell(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    text = str(value)
+    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + text
+    return text
