@@ -4,11 +4,45 @@ import ChatComposer from "./ChatComposer";
 import MessageBubble from "./MessageBubble";
 import { useConversation } from "./useConversation";
 
-const suggestions = [
-  "Help me get organized",
-  "What can you do with my files?",
-  "Prepare a file to share",
+const workflows = [
+  {
+    title: "Understand a document",
+    description: "Summarize a PDF or ask questions about its contents.",
+    prompt: "I want to understand a PDF. Please summarize its key points and answer questions about it once I upload it.",
+    icon: "document",
+  },
+  {
+    title: "Analyze spreadsheet data",
+    description: "Inspect CSV rows, columns, missing values, and patterns.",
+    prompt: "I want to analyze a CSV. Please report its row count, columns, missing values, and useful patterns once I upload it.",
+    icon: "table",
+  },
+  {
+    title: "Create a chart",
+    description: "Turn a CSV column into a downloadable PNG chart.",
+    prompt: "I want a downloadable bar chart from my CSV. Ask me which column to use after I upload it.",
+    icon: "chart",
+  },
+  {
+    title: "Organize and share",
+    description: "Find duplicates, prepare a ZIP, or create a temporary QR share.",
+    prompt: "Help me organize the files I upload, find exact duplicates, and prepare a ZIP archive if needed.",
+    icon: "folder",
+  },
 ];
+
+function WorkflowIcon({ name }: { name: string }) {
+  if (name === "document") {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.75h7l4 4v12.5H7zM14 3.75v4h4M9.5 12h6m-6 3.5h6" /></svg>;
+  }
+  if (name === "table") {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.75" y="4.75" width="16.5" height="14.5" rx="2" /><path d="M3.75 10h16.5M9 4.75v14.5M14.5 4.75v14.5" /></svg>;
+  }
+  if (name === "chart") {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.25h16M6.5 16V10m5 6V5m5 11v-8" /></svg>;
+  }
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.75 7.5h6l1.8 2h8.7v9.75H3.75zM3.75 7.5V5.25h6l1.8 2" /></svg>;
+}
 
 export default function ChatPage() {
   const { messages, isResponding, errorMessage, sendMessage, retryLastTurn } = useConversation();
@@ -26,7 +60,7 @@ export default function ChatPage() {
           <BrandMark small />
           <span>filo</span>
         </a>
-        <div className="topbar-status"><span /> AI chat</div>
+        <div className="topbar-status"><span /> AI file assistant</div>
       </header>
 
       <main className="chat-main" id="home">
@@ -35,19 +69,35 @@ export default function ChatPage() {
             <div className="welcome">
               <BrandMark />
               <p className="welcome-kicker">Your files, in good hands</p>
-              <h1>What can I help you<br className="desktop-break" /> do with your files?</h1>
+              <h1>Put your files<br className="desktop-break" /> to work.</h1>
               <p className="welcome-copy">
-                Ask a question, get organized, or prepare something to share.
-                Start with a message below.
+                Upload a supported file, describe what you need in plain language,
+                and Filo will use its file tools to help.
               </p>
-              <div className="suggestions" aria-label="Suggested messages">
-                {suggestions.map((suggestion) => (
-                  <button key={suggestion} type="button" onClick={() => void sendMessage(suggestion)}>
-                    <span>{suggestion}</span>
-                    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
+              <div className="workflow-heading">
+                <span>TRY A WORKFLOW</span>
+                <span>Choose an example to get started</span>
+              </div>
+              <div className="welcome-workflows" aria-label="Example file workflows">
+                {workflows.map((workflow) => (
+                  <button
+                    className="workflow-card"
+                    key={workflow.title}
+                    type="button"
+                    onClick={() => void sendMessage(workflow.prompt)}
+                  >
+                    <span className="workflow-icon"><WorkflowIcon name={workflow.icon} /></span>
+                    <span className="workflow-copy">
+                      <strong>{workflow.title}</strong>
+                      <small>{workflow.description}</small>
+                    </span>
+                    <svg className="workflow-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
                   </button>
                 ))}
               </div>
+              <p className="supported-formats">
+                Supports PDF, TXT, Markdown, CSV, JSON, PNG, JPG, GIF and WebP.
+              </p>
             </div>
           ) : (
             <div className="message-list" aria-live="polite" aria-relevant="additions text">
