@@ -1,8 +1,32 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { requestConversationReply } from "./conversationApi";
 import { uploadFiles } from "./uploadsApi";
 import type { UploadedFile } from "./uploadsApi";
 import type { ChatMessage, ConversationState } from "./types";
+
+const HISTORY_STORAGE_KEY = "filo.chat-history.v1";
+const MAX_SAVED_MESSAGES = 100;
+
+function loadSavedMessages(): ChatMessage[] {
+  try {
+    const saved = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!saved) return [];
+    const parsed: unknown = JSON.parse(saved);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((message): message is ChatMessage => (
+        Boolean(message)
+        && typeof message === "object"
+        && typeof message.id === "string"
+        && (message.role === "user" || message.role === "assistant")
+        && typeof message.content === "string"
+        && typeof message.createdAt === "number"
+      ))
+      .slice(-MAX_SAVED_MESSAGES);
+  } catch {
+    return [];
+  }
+}
 
 function createMessage(role: ChatMessage["role"], content: string): ChatMessage {
   return {
@@ -18,13 +42,29 @@ function errorMessage(error: unknown): string {
 }
 
 export function useConversation() {
-  const [state, setState] = useState<ConversationState>({
-    messages: [],
+  const [state, setState] = useState<ConversationState>(() => ({
+    messages: loadSavedMessages(),
     isResponding: false,
     errorMessage: null,
-  });
-  const messagesRef = useRef<ChatMessage[]>([]);
+  }));
+  const messagesRef = useRef<ChatMessage[]>(state.messages);
   const turnInFlight = useRef(false);
+
+  useEffect(() => {
+    messagesRef.current = state.messages;
+    try {
+      if (state.messages.length) {
+        window.localStorage.setItem(
+          HISTORY_STORAGE_KEY,
+          JSON.stringify(state.messages.slice(-MAX_SAVED_MESSAGES)),
+        );
+      } else {
+        window.localStorage.removeItem(HISTORY_STORAGE_KEY);
+      }
+    } catch {
+      // Chat remains usable if browser storage is unavailable or full.
+    }
+  }, [state.messages]);
 
   const requestReply = useCallback(async (history: ChatMessage[]) => {
     setState({ messages: history, isResponding: true, errorMessage: null });
@@ -100,5 +140,10 @@ export function useConversation() {
     }
   }, [requestReply]);
 
-  return { ...state, sendMessage, retryLastTurn };
+  const clearConversation = useCallback(() => {
+    messagesRef.current = [];
+    setState({ messages: [], isResponding: false, errorMessage: null });
+  }, []);
+
+  return { ...state, sendMessage, retryLastTurn, clearConversation };
 }
