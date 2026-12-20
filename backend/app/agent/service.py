@@ -807,14 +807,16 @@ class AgentWorkflowService:
 
 
 def _conversation_file_references(request: ConversationRequest) -> list[tuple[str, str]]:
-    references: list[tuple[str, str]] = []
-    for message in request.messages:
-        if not message.file_ids:
+    # A new attachment batch replaces the active file scope. Follow-up messages
+    # without attachments continue using the most recent batch, rather than
+    # silently combining every file ever uploaded in the conversation.
+    for message in reversed(request.messages):
+        if message.role != "user" or not message.file_ids:
             continue
         if not message.upload_id:
             raise ApiError(422, "invalid_file_reference", "An upload identifier is required with file IDs.")
-        references.extend((message.upload_id, file_id) for file_id in message.file_ids)
-    return list(dict.fromkeys(references))
+        return list(dict.fromkeys((message.upload_id, file_id) for file_id in message.file_ids))
+    return []
 
 
 def _raise_provider_failure(failure: ProviderFailure) -> None:
