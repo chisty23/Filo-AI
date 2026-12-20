@@ -1,6 +1,6 @@
 # Filo demo script (about 2 minutes)
 
-Use a small, non-sensitive sample dataset. Do not upload real personal or confidential files.
+Use the fictional sample dataset at `examples/users_export.csv`. Do not upload real personal or confidential files.
 
 ## 1. Start with a mixed file batch
 
