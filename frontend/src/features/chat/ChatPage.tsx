@@ -54,7 +54,7 @@ function WorkflowIcon({ name }: { name: string }) {
 }
 
 export default function ChatPage() {
-  const { messages, isResponding, errorMessage, sendMessage, retryLastTurn } = useConversation();
+  const { messages, isResponding, errorMessage, sendMessage, retryLastTurn, clearConversation } = useConversation();
   const hasMessages = messages.length > 0;
   const endOfMessagesRef = useRef<HTMLDivElement>(null);
 
@@ -69,7 +69,7 @@ export default function ChatPage() {
           <BrandMark small />
           <span>filo</span>
         </a>
-        <div className="topbar-status"><span /> AI file assistant</div>
+        <div className="topbar-actions">\n          <div className="topbar-status"><span /> AI file assistant</div>\n          {hasMessages && <button className="topbar-new-chat" type="button" onClick={clearConversation}>New chat</button>}\n        </div>
       </header>
 
       <main className="chat-main" id="home">
