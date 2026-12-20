@@ -11,7 +11,7 @@ PROTECTED_PATHS = {"/api/v1/uploads", "/api/v1/conversations/respond", "/api/v1/
 
 async def require_supabase_user(request: Request, settings: Settings) -> JSONResponse | None:
     """Validate a Supabase access token before accepting uploads or AI requests."""
-    if request.method == "OPTIONS" or request.url.path not in PROTECTED_PATHS:
+    if request.method == "OPTIONS" or request.url.path not in PROTECTED_PATHS or (request.url.path == "/api/v1/transfers" and request.method != "POST"):
         return None
     if not settings.supabase_url or not settings.supabase_publishable_key:
         return JSONResponse(
