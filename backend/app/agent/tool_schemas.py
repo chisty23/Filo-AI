@@ -34,11 +34,13 @@ class ConvertFilesArguments(BaseModel):
     operation: Literal[
         "images_to_pdf",
         "csv_to_json",
+        "csv_to_chart",
         "json_to_csv",
         "text_to_txt",
         "text_to_pdf",
     ]
     file_ids: list[str] = Field(min_length=1, max_length=MAX_TOOL_FILES)
+    column: str | None = Field(default=None, max_length=128)
 
 
 AGENT_TOOLS = [
@@ -79,11 +81,12 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "convert_files",
-            "description": "Create a new converted copy of attached files. Supported conversions: one or more images to a multipage PDF, one CSV to JSON, one JSON array of objects to CSV, or one text-extractable file to TXT or PDF. Original files are never changed.",
+            "description": "Create a new converted copy of attached files. Supported conversions: one or more images to a multipage PDF, one CSV to JSON or a downloadable PNG bar chart (pass the requested CSV column when specified), one JSON array of objects to CSV, or one text-extractable file to TXT or PDF. Original files are never changed.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "operation": {"type": "string", "enum": ["images_to_pdf", "csv_to_json", "json_to_csv", "text_to_txt", "text_to_pdf"]},
+                    "operation": {"type": "string", "enum": ["images_to_pdf", "csv_to_json", "csv_to_chart", "json_to_csv", "text_to_txt", "text_to_pdf"]},
+                    "column": {"type": "string", "maxLength": 128},
                     "file_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MAX_TOOL_FILES},
                 },
                 "required": ["operation", "file_ids"],

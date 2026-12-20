@@ -66,10 +66,17 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
           {message.generatedFiles && message.generatedFiles.length > 0 && (
             <div className="generated-files" aria-label="Generated files">
               {message.generatedFiles.map((file) => (
-                <a className="generated-file" href={apiUrl(file.download_url)} download={file.filename} key={file.id}>
-                  <span><strong>{file.filename}</strong><small>{file.content_type} · {file.size_bytes.toLocaleString()} bytes</small></span>
-                  <span aria-hidden="true">Download</span>
-                </a>
+                <div className="generated-file-card" key={file.id}>
+                  {file.content_type.startsWith("image/") && (
+                    <a className="generated-file-preview-link" href={apiUrl(file.download_url)} target="_blank" rel="noreferrer">
+                      <img className="generated-file-preview" src={apiUrl(file.download_url)} alt={`Preview of ${file.filename}`} loading="lazy" />
+                    </a>
+                  )}
+                  <a className="generated-file" href={apiUrl(file.download_url)} download={file.filename}>
+                    <span><strong>{file.filename}</strong><small>{file.content_type} · {file.size_bytes.toLocaleString()} bytes</small></span>
+                    <span aria-hidden="true">Download</span>
+                  </a>
+                </div>
               ))}
             </div>
           )}
