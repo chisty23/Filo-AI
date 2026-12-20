@@ -1,3 +1,5 @@
+import { apiUrl } from "./apiUrl";
+
 export interface UploadedFile {
   id: string;
   filename: string;
@@ -25,7 +27,7 @@ export function uploadFiles(
     const body = new FormData();
     files.forEach((file) => body.append("files", file));
 
-    request.open("POST", "/api/v1/uploads");
+    request.open("POST", apiUrl("/api/v1/uploads"));
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) {
         onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));

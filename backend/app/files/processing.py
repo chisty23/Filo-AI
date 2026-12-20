@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import time
+import zipfile
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -153,6 +154,40 @@ class LocalFileProcessor:
             duplicates = [names for names in by_hash.values() if len(names) > 1]
             return {"operation": operation, "duplicate_groups": duplicates, "files": manifest}
         return {"operation": operation, "files": [item.model_context() for item in files]}
+
+    def group_by_type_archive(self, files: list[StoredUpload]) -> tuple[str, str, bytes]:
+        """Create a bounded ZIP copy with safe, virtual folders grouped by extension."""
+        started_at = time.monotonic()
+        self._require_archive_limits(files)
+        output = io.BytesIO()
+        used_paths: set[str] = set()
+        try:
+            with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+                for upload in files:
+                    if time.monotonic() - started_at > self.settings.file_processing_timeout_seconds:
+                        raise ApiError(504, "file_processing_timeout", "File organization exceeded its time limit.")
+                    extension = upload.metadata.extension.lstrip(".").upper()
+                    folder = extension if extension and all(char.isalnum() or char in "_-" for char in extension) else "OTHER"
+                    # Defense in depth: archive names are always relative basenames, even if
+                    # metadata ever comes from a source other than the validated upload API.
+                    basename = PurePosixPath(upload.metadata.filename.replace("\\", "/")).name
+                    basename = basename.strip().strip(".") or "file"
+                    archive_path = _unique_archive_path(f"{folder}/{basename}", used_paths)
+                    archive.writestr(archive_path, upload.contents)
+                    if time.monotonic() - started_at > self.settings.file_processing_timeout_seconds:
+                        raise ApiError(504, "file_processing_timeout", "File organization exceeded its time limit.")
+            result = output.getvalue()
+        except zipfile.BadZipFile:
+            raise ApiError(422, "archive_failed", "The ZIP archive could not be created safely.") from None
+        if len(result) > self.settings.file_processing_max_output_size_mb * BYTES_PER_MEGABYTE:
+            raise ApiError(413, "output_too_large", "The generated file exceeds the output size limit.")
+        return "filo-organized-files.zip", "application/zip", result
+
+    def _require_archive_limits(self, files: list[StoredUpload]) -> None:
+        if not files or len(files) > self.settings.file_processing_max_files:
+            raise ApiError(413, "too_many_files", "The selected files exceed the file processing count limit.")
+        if sum(upload.metadata.size_bytes for upload in files) > self.settings.file_processing_max_total_size_mb * BYTES_PER_MEGABYTE:
+            raise ApiError(413, "processing_input_too_large", "The selected files exceed the file processing size limit.")
 
     def image_data_url(self, upload: StoredUpload) -> str:
         if upload.metadata.extension.lower() not in {".png", ".jpg", ".jpeg", ".gif", ".webp"}:
@@ -308,6 +343,19 @@ def _stem(upload: StoredUpload) -> str:
     stem = PurePosixPath(upload.metadata.filename).stem
     safe = "".join(character for character in stem if character.isalnum() or character in {"-", "_", " "}).strip()
     return safe[:80] or "filo_output"
+
+
+def _unique_archive_path(path: str, used_paths: set[str]) -> str:
+    folder, _, filename = path.partition("/")
+    stem = PurePosixPath(filename).stem
+    suffix = PurePosixPath(filename).suffix
+    candidate = path
+    number = 2
+    while candidate.casefold() in used_paths:
+        candidate = f"{folder}/{stem} ({number}){suffix}"
+        number += 1
+    used_paths.add(candidate.casefold())
+    return candidate
 
 
 def _json_type(value: Any) -> str:

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import BrandMark from "../../components/BrandMark";
-import { apiUrl, getTransfer } from "./transferApi";
+import { apiUrl } from "./apiUrl";
+import { getTransfer } from "./transferApi";
 import type { TransferFile } from "./transferApi";
 
 interface TransferData {

@@ -3,6 +3,7 @@ import BrandMark from "../../components/BrandMark";
 import TransferDialog from "./TransferDialog";
 import type { TransferSource } from "./transferApi";
 import type { ChatMessage } from "./types";
+import { apiUrl } from "./apiUrl";
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -65,7 +66,7 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
           {message.generatedFiles && message.generatedFiles.length > 0 && (
             <div className="generated-files" aria-label="Generated files">
               {message.generatedFiles.map((file) => (
-                <a className="generated-file" href={file.download_url} download={file.filename} key={file.id}>
+                <a className="generated-file" href={apiUrl(file.download_url)} download={file.filename} key={file.id}>
                   <span><strong>{file.filename}</strong><small>{file.content_type} · {file.size_bytes.toLocaleString()} bytes</small></span>
                   <span aria-hidden="true">Download</span>
                 </a>

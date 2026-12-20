@@ -1,4 +1,5 @@
 import type { ChatMessage, FileOperationResult, GeneratedFile, MessageRole } from "./types";
+import { apiUrl } from "./apiUrl";
 
 interface ConversationRequestMessage {
   role: MessageRole;
@@ -35,7 +36,7 @@ export async function requestConversationReply(
 ): Promise<Pick<ConversationResponse, "message" | "operations" | "files">> {
   let response: Response;
   try {
-    response = await fetch("/api/v1/conversations/respond", {
+    response = await fetch(apiUrl("/api/v1/conversations/respond"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ messages: messages.slice(-100).map(toRequestMessage) }),

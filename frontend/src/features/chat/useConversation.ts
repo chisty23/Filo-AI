@@ -71,6 +71,16 @@ export function useConversation() {
         ...(uploadExpiresInSeconds ? { uploadExpiresInSeconds } : {}),
       };
       const history = [...messagesRef.current, userMessage];
+      if (!content) {
+        const assistantMessage = createMessage(
+          "assistant",
+          "I've received your files. How can I help you with them? I can help with understanding, summarizing, analyzing, organizing, and converting files.",
+        );
+        const updatedMessages = [...history, assistantMessage];
+        messagesRef.current = updatedMessages;
+        setState({ messages: updatedMessages, isResponding: false, errorMessage: null });
+        return true;
+      }
       messagesRef.current = history;
       await requestReply(history);
       return true;

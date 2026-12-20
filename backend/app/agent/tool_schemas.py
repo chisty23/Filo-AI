@@ -21,6 +21,7 @@ class OrganizeFilesArguments(BaseModel):
         "suggest_filenames",
         "group_by_subject",
         "group_by_type",
+        "group_by_type_archive",
         "find_duplicates",
         "manifest",
     ]
@@ -62,11 +63,11 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "organize_files",
-            "description": "Categorize attached files, suggest new filenames, group by subject or file type, find byte-identical duplicates, or create a manifest. Never changes original files.",
+            "description": "Categorize attached files, suggest new filenames, group by subject or file type, create a downloadable ZIP with type folders, find byte-identical duplicates, or create a manifest. Never changes original files.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "operation": {"type": "string", "enum": ["categorize", "suggest_filenames", "group_by_subject", "group_by_type", "find_duplicates", "manifest"]},
+                    "operation": {"type": "string", "enum": ["categorize", "suggest_filenames", "group_by_subject", "group_by_type", "group_by_type_archive", "find_duplicates", "manifest"]},
                     "file_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MAX_TOOL_FILES},
                 },
                 "required": ["operation", "file_ids"],

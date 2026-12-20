@@ -1,3 +1,5 @@
+import { apiUrl } from "./apiUrl";
+
 export interface TransferSource {
   kind: "upload" | "generated";
   upload_id?: string;
@@ -27,11 +29,6 @@ interface TransferManifest {
   expires_at: string;
   expires_in_seconds: number;
   files: TransferFile[];
-}
-
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
-export function apiUrl(path: string): string {
-  return `${apiBaseUrl}${path}`;
 }
 
 async function readError(response: Response): Promise<string> {
