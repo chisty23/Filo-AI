@@ -86,7 +86,7 @@ AGENT_TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "operation": {"type": "string", "enum": ["images_to_pdf", "csv_to_json", "csv_to_chart", "json_to_csv", "text_to_txt", "text_to_pdf"]},
+                    "operation": {"type": "string", "enum": ["images_to_pdf", "csv_to_json", "csv_to_chart", "csv_compare", "json_to_csv", "text_to_txt", "text_to_pdf"]},
                     "column": {"type": "string", "maxLength": 128},
                     "file_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MAX_TOOL_FILES},
                 },
