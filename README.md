@@ -1,3 +1,5 @@
+# Filo-AI
+AI-powered universal file assistant that understands, organizes, converts, and transfers files through natural-language instructions.
 # Filo
 
 Filo is an AI-powered universal file agent. Users can attach supported files and ask the assistant to understand, organize, convert, prepare, and transfer them. The repository includes the project foundation, API/configuration baseline, chat interface, temporary file intake, AI file workflows, and a temporary QR handoff flow.
