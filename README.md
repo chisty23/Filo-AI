@@ -1,5 +1,5 @@
 # Filo-AI
-AI-powered universal file assistant that understands, organizes, converts, and transfers files through natural-language instructions.
+AI-powered universal file agent that understands, organizes, converts, and prepares files for sharing through natural-language instructions.
 # Filo
 
 Filo is an AI-powered universal file agent. Users can attach supported files and ask the assistant to understand, organize, convert, prepare, and transfer them. The repository includes the project foundation, API/configuration baseline, chat interface, temporary file intake, AI file workflows, and a temporary QR handoff flow.
@@ -92,7 +92,7 @@ OpenRouter free model availability and usage limits vary. Text uses the free mod
 
 ## File intake and file assistance
 
-`POST /api/v1/uploads` accepts one or more multipart `files` fields and returns an `upload_id`, its `expires_in_seconds`, and metadata for each file (`id`, sanitized display filename, detected canonical content type, size, and extension). Allowed types are UTF-8 `.txt`, `.md`, `.csv`, valid `.json`, signature-checked `.pdf`, `.png`, `.jpg`/`.jpeg`, `.gif`, and `.webp`. Client MIME values are checked but never used as proof of content; supported file signatures or text encoding are checked on the backend. Scripts, executables, archives, SVG, and unknown extensions are rejected. Defaults limit each file to 20 MB, each request to 50 MB, active process storage to 200 MB, and each request to five files.
+`POST /api/v1/uploads` accepts one or more multipart `files` fields and returns an `upload_id`, its `expires_in_seconds`, and metadata for each file (`id`, sanitized display filename, detected canonical content type, size, and extension). Allowed types are UTF-8 `.txt`, `.md`, `.csv`, valid `.json`, signature-checked `.pdf`, `.png`, `.jpg`/`.jpeg`, `.gif`, and `.webp`. Video files, Office documents, archives, and audio are not currently accepted; Filo returns a clear unsupported-type response rather than pretending to inspect them. Client MIME values are checked but never used as proof of content; supported file signatures or text encoding are checked on the backend. Scripts, executables, archives, SVG, and unknown extensions are rejected. Defaults limit each file to 20 MB, each request to 50 MB, active process storage to 200 MB, and each request to five files.
 
 Bytes are written with server-generated names into a process-scoped temporary directory under the system temp area, outside the source tree. Upload IDs and metadata are in memory only. Generated output files use separate scoped IDs and are downloadable at `GET /api/v1/outputs/{file_id}/download`. Expired uploads and outputs are removed after the configured TTL, and all files are removed when the backend process exits. Render's filesystem is ephemeral, so files do not survive restarts or redeploys.
 
@@ -100,7 +100,7 @@ The backend extracts UTF-8 text from TXT and Markdown, row data from CSV, valida
 
 PDF requests asking for a summary are processed in sections before the final synthesis, so the full extracted text does not need to fit in one provider prompt. The extractor defaults to a 100,000-character PDF text cap (`FILO_FILE_PROCESSING_MAX_TEXT_CHARS`). If a provider signals its output was cut off during a section, Filo preserves completed sections and the next “continue” request resumes at the incomplete section. A final response that signals truncation is reported to the user; it is never presented as complete without a notice.
 
-The agent can summarize or answer questions about selected files, request structured JSON extraction, categorize files, suggest filenames, group by subject or type, find byte-identical duplicates with SHA-256, or generate a JSON manifest. It can create image-to-PDF output (one or multiple images), CSV-to-JSON, JSON-array-to-CSV, and text-extractable-file-to-TXT/PDF outputs. Originals are preserved. Suggestions and categories are returned in the conversation and do not rename or move files.
+The agent can summarize or answer questions about selected files, request structured JSON extraction, categorize files, suggest filenames, group by subject or type, find byte-identical duplicates with SHA-256, or generate a JSON manifest. It can create image-to-PDF output (one or multiple images), CSV-to-JSON, CSV frequency charts as downloadable PNG files, JSON-array-to-CSV, and text-extractable-file-to-TXT/PDF outputs. CSV charts can target a requested column (for example, `city`) and include missing values as a separate category. Originals are preserved. Suggestions and categories are returned in the conversation and do not rename or move files.
 
 Phase 6 limits are set with `FILO_FILE_PROCESSING_TIMEOUT_SECONDS`, `FILO_FILE_PROCESSING_MAX_FILES`, `FILO_FILE_PROCESSING_MAX_TOTAL_SIZE_MB`, `FILO_FILE_PROCESSING_MAX_OUTPUT_SIZE_MB`, `FILO_FILE_PROCESSING_MAX_TEXT_CHARS`, `FILO_FILE_PROCESSING_MAX_PDF_PAGES`, `FILO_FILE_PROCESSING_MAX_IMAGE_PIXELS`, and `FILO_FILE_PROCESSING_MAX_IMAGE_FILES`. Processing runs locally in the backend. These in-memory IDs and ephemeral files are not shared across multiple backend instances, and the configured free AI provider may rate-limit or lack image/tool-call support at a given time.
 
@@ -123,10 +123,10 @@ Each phase is intentionally small. Complete and review a phase, then wait for us
 5. **AI provider integration (complete):** connect OpenRouter's free model router through a backend adapter, with environment-based configuration, bounded context, and safe handling of uploaded file identifiers.
 6. **File assistance workflows (complete):** add bounded extraction, validated AI tool workflows, local organization and conversion, and downloadable temporary outputs.
 7. **Cross-device transfer (complete):** add scoped expiring transfer sessions, QR/share links, recipient downloads, ZIP bundles, revocation, and download caps on process-local storage.
-8. **Render deployment:** configure the frontend and backend deployment, environment variables, and health checks using free-tier resources where available; document operational limits.
+8. **Render deployment (complete):** frontend and backend are deployed on Render free-tier services. The backend uses ephemeral process-local storage; uploads, generated files, and QR transfers expire and do not survive a backend restart or redeploy.
 
 Each subsequent phase requires user approval before implementation.
 
 ## Deployment direction
 
-The intended deployment target is Render. The app should use a static frontend and a FastAPI web service where compatible with Render's free offering. Free plans and service behavior can change; verify current limits when deployment is approved. Durable cross-device transfers may require a storage design that is not included in this foundation.
+## Live demo\n\n- Frontend: https://filo-frontend-f5vj.onrender.com\n- Backend health: https://filo-backend-zufh.onrender.com/api/v1/health\n- API documentation: https://filo-backend-zufh.onrender.com/docs\n\nThe app uses a static frontend and a FastAPI web service on Render's free tier. Free instances may sleep when idle. The backend filesystem and upload/transfer metadata are process-local and ephemeral; do not use temporary share links as permanent storage. A durable shared-storage adapter is a future production requirement.
