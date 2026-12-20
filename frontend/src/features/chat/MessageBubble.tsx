@@ -1,6 +1,7 @@
 import { useState } from "react";
 import BrandMark from "../../components/BrandMark";
 import TransferDialog from "./TransferDialog";
+import MarkdownMessage from "./MarkdownMessage";
 import type { TransferSource } from "./transferApi";
 import type { ChatMessage } from "./types";
 import { apiUrl } from "./apiUrl";
@@ -40,7 +41,7 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
           </div>
         )}
         <div className={`message-bubble message-bubble--${message.role}`}>
-          <p>{message.content}</p>
+          {isAssistant ? <MarkdownMessage content={message.content} /> : <p>{message.content}</p>}
           {message.attachments && message.attachments.length > 0 && (
             <div className="message-attachments">
               {message.attachments.map((file) => (
@@ -49,16 +50,6 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
                     <svg viewBox="0 0 24 24"><path d="M7 3.75h7l4 4v12.5H7zM14 3.75v4h4M9.5 12h6m-6 3.5h6" /></svg>
                   </span>
                   <span><strong>{file.filename}</strong><small>{file.content_type} · {file.size_bytes.toLocaleString()} bytes</small></span>
-                </div>
-              ))}
-            </div>
-          )}
-          {message.operations && message.operations.length > 0 && (
-            <div className="file-operation-list" aria-label="File operation results">
-              {message.operations.map((operation, index) => (
-                <div className={`file-operation file-operation--${operation.status}`} key={`${operation.operation}-${index}`}>
-                  <strong>{operation.status === "succeeded" ? "Completed" : operation.status === "partial" ? "Partially completed" : "Could not complete"}</strong>
-                  <span>{operation.message}</span>
                 </div>
               ))}
             </div>
@@ -84,6 +75,16 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
             <button className="message-transfer-button" type="button" onClick={() => setShowTransfer(true)}>Share files</button>
           )}
         </div>
+        {message.operations && message.operations.length > 0 && (
+          <div className="file-operation-list" aria-label="File processing status">
+            {message.operations.map((operation, index) => (
+              <div className={`file-operation file-operation--${operation.status}`} key={`${operation.operation}-${index}`}>
+                <strong>{operation.status === "succeeded" ? "File processing complete" : operation.status === "partial" ? "Partially completed" : "Processing issue"}</strong>
+                <span>{operation.message}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       {showTransfer && <TransferDialog sources={transferSources} onClose={() => setShowTransfer(false)} />}
     </article>
