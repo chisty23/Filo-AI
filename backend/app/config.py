@@ -17,6 +17,8 @@ class Settings(BaseSettings):
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     ]
+    supabase_url: str | None = None
+    supabase_publishable_key: str | None = None
     upload_max_file_size_mb: int = Field(default=20, gt=0)
     upload_max_total_size_mb: int = Field(default=50, gt=0)
     upload_max_storage_mb: int = Field(default=200, gt=0)
@@ -27,10 +29,7 @@ class Settings(BaseSettings):
     ai_model: str = "openrouter/free"
     openrouter_api_key: SecretStr | None = None
     ai_vision_model: str = Field(default="google/gemma-4-26b-a4b-it:free", min_length=1, max_length=200)
-    groq_api_key: SecretStr | None = Field(
-        default=None,
-        validation_alias=AliasChoices("GROQ_API_KEY", "FILO_GROQ_API_KEY"),
-    )
+    groq_api_key: SecretStr | None = Field(default=None, validation_alias=AliasChoices("GROQ_API_KEY", "FILO_GROQ_API_KEY"))
     groq_model: str = Field(default="qwen/qwen3.8-27b", min_length=1, max_length=200)
     groq_vision_model: str = Field(default="qwen/qwen3.8-27b", min_length=1, max_length=200)
     ai_timeout_seconds: float = Field(default=45, gt=0, le=180)
@@ -63,15 +62,7 @@ class Settings(BaseSettings):
     def validate_frontend_base_url(cls, value: str) -> str:
         base_url = value.strip().rstrip("/")
         parsed = urlsplit(base_url)
-        if (
-            parsed.scheme not in {"http", "https"}
-            or not parsed.hostname
-            or parsed.username is not None
-            or parsed.password is not None
-            or parsed.path not in {"", "/"}
-            or parsed.query
-            or parsed.fragment
-        ):
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None or parsed.password is not None or parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
             raise ValueError("Frontend base URL must be an HTTP or HTTPS origin.")
         return f"{parsed.scheme}://{parsed.netloc}"
 
@@ -99,12 +90,7 @@ class Settings(BaseSettings):
             raise ValueError("FILO_GROQ_VISION_MODEL must be a supported Groq vision model.")
         return model
 
-    model_config = SettingsConfigDict(
-        env_prefix="FILO_",
-        env_file=BACKEND_ROOT / ".env",
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
+    model_config = SettingsConfigDict(env_prefix="FILO_", env_file=BACKEND_ROOT / ".env", env_file_encoding="utf-8", extra="ignore")
 
 
 @lru_cache
