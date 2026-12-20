@@ -30,6 +30,7 @@ const workflows = [
     description: "Turn a CSV column into a downloadable PNG chart.",
     prompt: "I want a downloadable bar chart from my CSV. Ask me which column to use after I upload it.",
     icon: "chart",
+    chartDemo: true,
   },
   {
     title: "Organize and share",
@@ -55,9 +56,15 @@ function WorkflowIcon({ name }: { name: string }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.75 7.5h6l1.8 2h8.7v9.75H3.75zM3.75 7.5V5.25h6l1.8 2" /></svg>;
 }
 
+async function loadSampleCsv(path: string, filename: string): Promise<File> {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error("The sample file could not be loaded. Please try again.");
+  return new File([await response.text()], filename, { type: "text/csv" });
+}
+
 export default function ChatPage() {
   const { messages, isResponding, errorMessage, sendMessage, retryLastTurn, clearConversation } = useConversation();
-  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState<"compare" | "chart" | null>(null);
   const [demoError, setDemoError] = useState<string | null>(null);
   const hasMessages = messages.length > 0;
   const endOfMessagesRef = useRef<HTMLDivElement>(null);
@@ -68,22 +75,13 @@ export default function ChatPage() {
 
   async function runComparisonDemo() {
     if (demoLoading) return;
-    setDemoLoading(true);
+    setDemoLoading("compare");
     setDemoError(null);
     try {
-      const paths = [
-        "/sample-data/customers_january.csv",
-        "/sample-data/customers_february.csv",
-      ];
-      const responses = await Promise.all(paths.map((path) => fetch(path)));
-      if (responses.some((response) => !response.ok)) {
-        throw new Error("The sample files could not be loaded. Please try again.");
-      }
-      const contents = await Promise.all(responses.map((response) => response.text()));
-      const files = [
-        new File([contents[0]], "customers_january.csv", { type: "text/csv" }),
-        new File([contents[1]], "customers_february.csv", { type: "text/csv" }),
-      ];
+      const files = await Promise.all([
+        loadSampleCsv("/sample-data/customers_january.csv", "customers_january.csv"),
+        loadSampleCsv("/sample-data/customers_february.csv", "customers_february.csv"),
+      ]);
       await sendMessage(
         "Compare these two sample customer datasets using customer_id as the unique key. Show the exact added, removed, changed, and unchanged counts, explain each changed record, and generate the downloadable comparison CSV.",
         files,
@@ -91,7 +89,24 @@ export default function ChatPage() {
     } catch (error) {
       setDemoError(error instanceof Error ? error.message : "The sample comparison could not start.");
     } finally {
-      setDemoLoading(false);
+      setDemoLoading(null);
+    }
+  }
+
+  async function runChartDemo() {
+    if (demoLoading) return;
+    setDemoLoading("chart");
+    setDemoError(null);
+    try {
+      const file = await loadSampleCsv("/sample-data/users_export.csv", "users_export.csv");
+      await sendMessage(
+        "Create a downloadable PNG bar chart showing the number of users in each city. Use the city column and the deterministic CSV chart tool. Include the chart in your reply.",
+        [file],
+      );
+    } catch (error) {
+      setDemoError(error instanceof Error ? error.message : "The sample chart could not be created.");
+    } finally {
+      setDemoLoading(null);
     }
   }
 
@@ -139,13 +154,13 @@ export default function ChatPage() {
                       <svg className="workflow-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
                     </button>
                     {"demo" in workflow && workflow.demo && (
-                      <button
-                        className="workflow-demo-button"
-                        type="button"
-                        onClick={() => void runComparisonDemo()}
-                        disabled={demoLoading}
-                      >
-                        {demoLoading ? "Preparing sample files…" : "Run live sample comparison"}
+                      <button className="workflow-demo-button" type="button" onClick={() => void runComparisonDemo()} disabled={demoLoading !== null}>
+                        {demoLoading === "compare" ? "Preparing sample files…" : "Run live sample comparison"}
+                      </button>
+                    )}
+                    {"chartDemo" in workflow && workflow.chartDemo && (
+                      <button className="workflow-demo-button" type="button" onClick={() => void runChartDemo()} disabled={demoLoading !== null}>
+                        {demoLoading === "chart" ? "Generating sample chart…" : "Generate sample city chart"}
                       </button>
                     )}
                   </div>
