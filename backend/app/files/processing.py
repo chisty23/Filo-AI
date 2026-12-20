@@ -71,7 +71,7 @@ class LocalFileProcessor:
                 text = self._decode_text(upload.contents)
             elif extension == ".csv":
                 text = self._decode_text(upload.contents)
-                details["row_count"] = self._count_csv_rows(text)
+                details.update(self._inspect_csv(text))
             elif extension == ".json":
                 value = json.loads(self._decode_text(upload.contents))
                 details["json_type"] = _json_type(value)
@@ -325,13 +325,31 @@ class LocalFileProcessor:
         return contents.decode("utf-8-sig")
 
     @staticmethod
-    def _count_csv_rows(text: str) -> int:
-        reader = csv.reader(io.StringIO(text, newline=""))
-        count = 0
-        for count, _ in enumerate(reader, start=1):
-            if count > MAX_CSV_ROWS:
-                return count
-        return count
+    def _inspect_csv(text: str) -> dict[str, Any]:
+        reader = csv.DictReader(io.StringIO(text, newline=""))
+        fieldnames = reader.fieldnames
+        if not fieldnames or any(not name or not name.strip() for name in fieldnames):
+            raise ApiError(422, "invalid_csv", "The CSV must contain non-empty column headings.")
+        if len(set(fieldnames)) != len(fieldnames):
+            raise ApiError(422, "invalid_csv", "The CSV contains duplicate column headings.")
+
+        missing_values = {name: 0 for name in fieldnames}
+        row_count = 0
+        for row_count, row in enumerate(reader, start=1):
+            if row_count > MAX_CSV_ROWS:
+                raise ApiError(413, "too_many_rows", "The CSV exceeds the row processing limit.")
+            if None in row:
+                raise ApiError(422, "invalid_csv", "The CSV has rows with a different number of columns.")
+            for name in fieldnames:
+                value = row.get(name)
+                if value is None or not value.strip():
+                    missing_values[name] += 1
+
+        return {
+            "row_count": row_count,
+            "columns": fieldnames,
+            "missing_values": missing_values,
+        }
 
     @staticmethod
     def _require_count(files: list[StoredUpload], required: int) -> None:
