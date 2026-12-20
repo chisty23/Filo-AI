@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.auth import require_supabase_user
 from app.ai.factory import create_provider
 from app.ai.provider import ChatProvider
 from app.agent.service import AgentWorkflowService
@@ -83,6 +84,13 @@ def create_app(
         allow_headers=["*"],
     )
     register_error_handlers(application)
+
+    @application.middleware("http")
+    async def supabase_authentication(request, call_next):
+        auth_error = await require_supabase_user(request, app_settings)
+        if auth_error is not None:
+            return auth_error
+        return await call_next(request)
 
     api_router = APIRouter()
 
